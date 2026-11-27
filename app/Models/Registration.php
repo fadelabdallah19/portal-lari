@@ -3,11 +3,31 @@
 namespace App\Models;
 
 use App\Enums\RegistrationStatus;
+use Database\Factories\RegistrationFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property int $id
+ * @property int $order_id
+ * @property int|null $user_id
+ * @property int $event_id
+ * @property int $category_id
+ * @property int|null $rpc_slot_id
+ * @property string $participant_name
+ * @property string $participant_email
+ * @property Carbon $birth_date
+ * @property string $jersey_size
+ * @property string|null $bib
+ * @property RegistrationStatus $status
+ * @property int $price
+ * @property string|null $proxy_name
+ * @property Carbon|null $waiver_accepted_at
+ */
 #[Fillable([
     'order_id',
     'user_id',
@@ -26,6 +46,9 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 ])]
 class Registration extends Model
 {
+    /** @use HasFactory<RegistrationFactory> */
+    use HasFactory;
+
     protected function casts(): array
     {
         return [

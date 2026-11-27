@@ -1,0 +1,260 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Actions\Events\ResolveEventStatus;
+use App\Enums\EventStatus;
+use App\Enums\OrganizerStatus;
+use App\Models\Category;
+use App\Models\City;
+use App\Models\Distance;
+use App\Models\Event;
+use App\Models\PriceTier;
+use App\Models\RpcSlot;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Collection;
+use Inertia\Inertia;
+use Inertia\Response;
+
+class EventController extends Controller
+{
+    /**
+     * Display the public event directory.
+     */
+    public function index(Request $request, ResolveEventStatus $resolveEventStatus): Response
+    {
+        $filters = $request->validate([
+            'q' => ['nullable', 'string', 'max:100'],
+            'city' => ['nullable', 'string', 'max:100'],
+            'month' => ['nullable', 'date_format:Y-m'],
+            'distance' => ['nullable', 'string', 'max:10'],
+        ]);
+
+        $today = Carbon::now()->startOfDay();
+
+        $events = Event::query()
+            ->publiclyVisible()
+            ->with([
+                'city:id,name',
+                'organizer:id,name',
+                'categories' => fn ($query) => $query
+                    ->select(['id', 'event_id', 'distance_id', 'name', 'quota'])
+                    ->with('distance:id,code')
+                    ->with(['priceTiers' => fn ($query) => $query
+                        ->select(['id', 'category_id', 'label', 'price', 'starts_on', 'ends_on'])])
+                    ->withCount('activeRegistrations'),
+            ])
+            ->when(filled($filters['q'] ?? null), function (Builder $query) use ($filters) {
+                $search = $filters['q'];
+
+                $query->where(function (Builder $query) use ($search) {
+                    $query->where('name', 'like', "%{$search}%")
+                        ->orWhereHas('organizer', fn (Builder $organizerQuery) => $organizerQuery
+                            ->where('name', 'like', "%{$search}%"));
+                });
+            })
+            ->when(filled($filters['city'] ?? null), fn (Builder $query) => $query
+                ->whereHas('city', fn (Builder $cityQuery) => $cityQuery
+                    ->where('name', $filters['city'])))
+            ->when(filled($filters['month'] ?? null), function (Builder $query) use ($filters) {
+                $month = Carbon::parse($filters['month'].'-01');
+
+                $query->whereBetween('start_at', [
+                    $month->copy()->startOfMonth(),
+                    $month->copy()->endOfMonth(),
+                ]);
+            })
+            ->when(filled($filters['distance'] ?? null), fn (Builder $query) => $query
+                ->whereHas('categories.distance', fn (Builder $distanceQuery) => $distanceQuery
+                    ->where('code', $filters['distance'])))
+            ->orderBy('start_at')
+            ->paginate(12)
+            ->withQueryString()
+            ->through(fn (Event $event) => $this->eventCard($event, $resolveEventStatus, $today));
+
+        return Inertia::render('events/index', [
+            'events' => $events,
+            'cities' => City::query()->orderBy('name')->pluck('name'),
+            'distances' => Distance::query()->orderBy('km')->get(['code', 'km']),
+            'filters' => [
+                'q' => $filters['q'] ?? '',
+                'city' => $filters['city'] ?? '',
+                'month' => $filters['month'] ?? '',
+                'distance' => $filters['distance'] ?? '',
+            ],
+        ]);
+    }
+
+    /**
+     * Display the public event detail page.
+     */
+    public function show(Event $event, ResolveEventStatus $resolveEventStatus): Response
+    {
+        $event->loadMissing('organizer');
+
+        abort_unless(
+            $event->status === EventStatus::Published
+                && $event->organizer->status === OrganizerStatus::Verified,
+            404,
+        );
+
+        $event->load([
+            'city:id,name',
+            'categories' => fn ($query) => $query
+                ->select(['id', 'event_id', 'distance_id', 'name', 'quota', 'min_age', 'cutoff_minutes'])
+                ->with('distance:id,code')
+                ->with(['priceTiers' => fn ($query) => $query
+                    ->select(['id', 'category_id', 'label', 'price', 'starts_on', 'ends_on'])
+                    ->orderBy('starts_on')])
+                ->with('racepackItems:id,category_id,name')
+                ->withCount('activeRegistrations'),
+            'rpcSlots' => fn ($query) => $query
+                ->withCount('activeRegistrations')
+                ->orderBy('start_at'),
+        ]);
+
+        $today = Carbon::now()->startOfDay();
+        $totalQuota = (int) $event->categories->sum('quota');
+        $remainingQuota = $this->remainingQuota($event);
+        $status = $resolveEventStatus->handle($event, $remainingQuota);
+
+        return Inertia::render('events/show', [
+            'event' => [
+                'id' => $event->id,
+                'slug' => $event->slug,
+                'name' => $event->name,
+                'description' => $event->description,
+                'startAt' => $event->start_at->toIso8601String(),
+                'registrationClose' => $event->registration_close->toDateString(),
+                'venue' => $event->venue,
+                'gpxPath' => $event->gpx_path,
+                'city' => $event->city->name,
+                'organizer' => $event->organizer->name,
+                'status' => [
+                    'value' => $status->value,
+                    'label' => $status->label(),
+                ],
+                'startingPrice' => $this->startingPrice($event->categories, $today),
+                'totalQuota' => $totalQuota,
+                'remainingQuota' => $remainingQuota,
+                'categories' => $event->categories
+                    ->map(fn (Category $category) => $this->categoryDetail($category, $today))
+                    ->values()
+                    ->all(),
+                'rpcSlots' => $event->rpcSlots
+                    ->map(fn (RpcSlot $rpcSlot) => [
+                        'id' => $rpcSlot->id,
+                        'startAt' => $rpcSlot->start_at->toIso8601String(),
+                        'endAt' => $rpcSlot->end_at->toIso8601String(),
+                        'location' => $rpcSlot->location,
+                        'capacity' => $rpcSlot->capacity,
+                        'remainingCapacity' => max(0, $rpcSlot->capacity - $rpcSlot->active_registrations_count),
+                    ])
+                    ->values()
+                    ->all(),
+            ],
+        ]);
+    }
+
+    /**
+     * Build the card payload for an event in the directory.
+     *
+     * @return array<string, mixed>
+     */
+    private function eventCard(Event $event, ResolveEventStatus $resolveEventStatus, Carbon $today): array
+    {
+        $remainingQuota = $this->remainingQuota($event);
+        $status = $resolveEventStatus->handle($event, $remainingQuota);
+
+        return [
+            'id' => $event->id,
+            'slug' => $event->slug,
+            'name' => $event->name,
+            'startAt' => $event->start_at->toIso8601String(),
+            'registrationClose' => $event->registration_close->toDateString(),
+            'venue' => $event->venue,
+            'city' => $event->city->name,
+            'organizer' => $event->organizer->name,
+            'status' => [
+                'value' => $status->value,
+                'label' => $status->label(),
+            ],
+            'startingPrice' => $this->startingPrice($event->categories, $today),
+            'totalQuota' => (int) $event->categories->sum('quota'),
+            'remainingQuota' => $remainingQuota,
+            'categories' => $event->categories
+                ->map(fn (Category $category) => [
+                    'id' => $category->id,
+                    'name' => $category->name,
+                    'distance' => $category->distance->code,
+                    'remainingQuota' => max(0, $category->quota - $category->active_registrations_count),
+                ])
+                ->values()
+                ->all(),
+        ];
+    }
+
+    /**
+     * Build the category payload for the event detail page.
+     *
+     * @return array<string, mixed>
+     */
+    private function categoryDetail(Category $category, Carbon $today): array
+    {
+        return [
+            'id' => $category->id,
+            'name' => $category->name,
+            'distance' => $category->distance->code,
+            'quota' => $category->quota,
+            'remainingQuota' => max(0, $category->quota - $category->active_registrations_count),
+            'minAge' => $category->min_age,
+            'cutoffMinutes' => $category->cutoff_minutes,
+            'priceTiers' => $category->priceTiers
+                ->map(fn (PriceTier $priceTier) => [
+                    'label' => $priceTier->label,
+                    'labelText' => $priceTier->label === 'early_bird' ? 'Early bird' : 'Normal',
+                    'price' => $priceTier->price,
+                    'startsOn' => $priceTier->starts_on->toDateString(),
+                    'endsOn' => $priceTier->ends_on->toDateString(),
+                    'isActive' => $priceTier->starts_on->lte($today)
+                        && $priceTier->ends_on->gte($today),
+                ])
+                ->values()
+                ->all(),
+            'racepackItems' => $category->racepackItems->pluck('name')->values()->all(),
+        ];
+    }
+
+    /**
+     * Calculate the remaining quota across all categories of an event.
+     */
+    private function remainingQuota(Event $event): int
+    {
+        return (int) $event->categories->sum(
+            fn (Category $category) => max(0, $category->quota - $category->active_registrations_count),
+        );
+    }
+
+    /**
+     * Find the lowest active price for an event, falling back to the lowest listed price.
+     *
+     * @param  Collection<int, Category>  $categories
+     */
+    private function startingPrice(Collection $categories, Carbon $today): ?int
+    {
+        $priceTiers = $categories->flatMap(
+            fn (Category $category) => $category->priceTiers,
+        );
+
+        $activePrice = $priceTiers
+            ->filter(fn (PriceTier $priceTier) => $priceTier->starts_on->lte($today)
+                && $priceTier->ends_on->gte($today))
+            ->min('price');
+
+        $price = $activePrice ?? $priceTiers->min('price');
+
+        return $price === null ? null : (int) $price;
+    }
+}

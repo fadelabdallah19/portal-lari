@@ -30,6 +30,14 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property Carbon|null $two_factor_confirmed_at
  * @property string|null $remember_token
  * @property int|null $current_team_id
+ * @property UserRole $role
+ * @property string|null $phone
+ * @property Carbon|null $birth_date
+ * @property string|null $gender
+ * @property string|null $emergency_name
+ * @property string|null $emergency_phone
+ * @property string|null $jersey_size
+ * @property string|null $blood_type
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read Team|null $currentTeam
@@ -37,7 +45,7 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
  * @property-read Collection<int, Membership> $teamMemberships
  * @property-read Collection<int, Team> $teams
  */
-#[Fillable(['name', 'email', 'password', 'current_team_id', 'phone', 'birth_date', 'gender', 'emergency_name', 'emergency_phone', 'jersey_size'])]
+#[Fillable(['name', 'email', 'password', 'current_team_id', 'phone', 'birth_date', 'gender', 'emergency_name', 'emergency_phone', 'jersey_size', 'blood_type'])]
 #[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
 class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
 {

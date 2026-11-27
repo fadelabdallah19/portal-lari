@@ -3,12 +3,39 @@
 namespace App\Models;
 
 use App\Enums\EventStatus;
+use App\Enums\OrganizerStatus;
+use App\Enums\RegistrationStatus;
+use Database\Factories\EventFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property int $id
+ * @property int $organizer_id
+ * @property int $city_id
+ * @property string $slug
+ * @property string $name
+ * @property string $description
+ * @property Carbon $start_at
+ * @property Carbon $registration_close
+ * @property string $venue
+ * @property string|null $gpx_path
+ * @property EventStatus $status
+ * @property string $qr_secret
+ * @property Carbon|null $published_at
+ * @property-read Organizer $organizer
+ * @property-read City $city
+ * @property-read Collection<int, Category> $categories
+ * @property-read Collection<int, RpcSlot> $rpcSlots
+ */
 #[Fillable([
     'organizer_id',
     'city_id',
@@ -25,6 +52,9 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 #[Hidden(['qr_secret'])]
 class Event extends Model
 {
+    /** @use HasFactory<EventFactory> */
+    use HasFactory;
+
     protected function casts(): array
     {
         return [
@@ -97,5 +127,27 @@ class Event extends Model
     public function registrations(): HasMany
     {
         return $this->hasMany(Registration::class);
+    }
+
+    /**
+     * @return HasMany<Registration, $this>
+     */
+    public function activeRegistrations(): HasMany
+    {
+        return $this->registrations()
+            ->whereIn('status', [RegistrationStatus::Pending, RegistrationStatus::Paid]);
+    }
+
+    /**
+     * Limit the query to events that may appear in the public directory.
+     *
+     * @param  Builder<Event>  $query
+     */
+    #[Scope]
+    protected function publiclyVisible(Builder $query): void
+    {
+        $query->where('status', EventStatus::Published)
+            ->whereHas('organizer', fn (Builder $organizerQuery) => $organizerQuery
+                ->where('status', OrganizerStatus::Verified));
     }
 }

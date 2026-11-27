@@ -23,6 +23,8 @@ export default function Profile({
     status?: string;
 }) {
     const { auth } = usePage<PageProps>().props;
+    const profileValue = (key: string): string =>
+        (auth.user[key] as string | null | undefined) ?? '';
 
     return (
         <>

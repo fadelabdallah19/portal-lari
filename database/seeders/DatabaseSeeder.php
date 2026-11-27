@@ -59,5 +59,9 @@ class DatabaseSeeder extends Seeder
             'role' => UserRole::Admin,
             'email_verified_at' => now(),
         ])->save();
+
+        $this->call([
+            DemoEventSeeder::class,
+        ]);
     }
 }
