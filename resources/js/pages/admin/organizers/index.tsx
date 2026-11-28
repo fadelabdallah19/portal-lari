@@ -30,7 +30,7 @@ export default function AdminOrganizers({ organizers }: Props) {
     ) {
         const reviewNote =
             status === 'revision'
-                ? window.prompt('Catatan revisi untuk penyelenggara:') ?? ''
+                ? (window.prompt('Catatan revisi untuk penyelenggara:') ?? '')
                 : '';
 
         router.patch(
@@ -120,10 +120,7 @@ export default function AdminOrganizers({ organizers }: Props) {
                                                 size="sm"
                                                 variant="ghost"
                                                 onClick={() =>
-                                                    review(
-                                                        organizer,
-                                                        'pending',
-                                                    )
+                                                    review(organizer, 'pending')
                                                 }
                                             >
                                                 <X />

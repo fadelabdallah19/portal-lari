@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\JerseySize;
 use App\Models\User;
 
 test('profile page is displayed', function () {
@@ -31,6 +32,30 @@ test('profile information can be updated', function () {
     expect($user->name)->toBe('Test User');
     expect($user->email)->toBe('test@example.com');
     expect($user->email_verified_at)->toBeNull();
+});
+
+test('jersey size must exist in the managed size list', function () {
+    $user = User::factory()->create();
+    JerseySize::factory()->create(['size' => 'M']);
+
+    $this->actingAs($user)
+        ->from(route('profile.edit'))
+        ->patch(route('profile.update'), [
+            'name' => $user->name,
+            'email' => $user->email,
+            'jersey_size' => 'XL',
+        ])
+        ->assertSessionHasErrors('jersey_size');
+
+    $this->actingAs($user)
+        ->patch(route('profile.update'), [
+            'name' => $user->name,
+            'email' => $user->email,
+            'jersey_size' => 'M',
+        ])
+        ->assertSessionHasNoErrors();
+
+    expect($user->fresh()->jersey_size)->toBe('M');
 });
 
 test('email is stored in lowercase so the user can still log in', function () {

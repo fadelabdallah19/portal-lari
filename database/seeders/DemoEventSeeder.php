@@ -176,10 +176,14 @@ class DemoEventSeeder extends Seeder
     private function seedRacepack(Event $event): void
     {
         foreach (['S', 'M', 'L', 'XL'] as $size) {
-            JerseyStock::firstOrCreate(
+            $stock = JerseyStock::firstOrCreate(
                 ['event_id' => $event->id, 'size' => $size],
-                ['prepared' => 0],
+                ['prepared' => 250],
             );
+
+            if ($stock->prepared === 0) {
+                $stock->update(['prepared' => 250]);
+            }
         }
 
         RpcSlot::firstOrCreate(

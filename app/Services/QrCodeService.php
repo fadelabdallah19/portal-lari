@@ -2,8 +2,8 @@
 
 namespace App\Services;
 
-use BaconQrCode\Common\BitMatrix;
 use BaconQrCode\Common\ErrorCorrectionLevel;
+use BaconQrCode\Encoder\ByteMatrix;
 use BaconQrCode\Encoder\Encoder;
 use BaconQrCode\Encoder\QrCode;
 
@@ -48,6 +48,10 @@ class QrCodeService
      */
     public function jpeg(string $payload, int $size = 320, int $margin = 4): string
     {
+        if ($size < 1) {
+            throw new \InvalidArgumentException('QR image size must be greater than zero.');
+        }
+
         $matrix = $this->matrix($payload);
         $modules = $matrix->getWidth();
         $totalModules = $modules + ($margin * 2);
@@ -56,6 +60,12 @@ class QrCodeService
         $image = imagecreatetruecolor($size, $size);
         $white = imagecolorallocate($image, 255, 255, 255);
         $black = imagecolorallocate($image, 0, 0, 0);
+
+        if ($white === false || $black === false) {
+            imagedestroy($image);
+
+            throw new \RuntimeException('Unable to allocate QR image colors.');
+        }
 
         imagefilledrectangle($image, 0, 0, $size, $size, $white);
 
@@ -82,7 +92,7 @@ class QrCodeService
         return $contents;
     }
 
-    private function matrix(string $payload): BitMatrix
+    private function matrix(string $payload): ByteMatrix
     {
         /** @var QrCode $qrCode */
         $qrCode = Encoder::encode($payload, ErrorCorrectionLevel::M(), 'UTF-8');

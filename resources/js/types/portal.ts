@@ -113,6 +113,8 @@ export type TicketDetail = {
     participantName: string;
     participantEmail: string;
     bib: string | null;
+    finishTimeSeconds: number | null;
+    finishRank: number | null;
     status: string;
     proxyName: string | null;
     event: {
@@ -262,6 +264,12 @@ export type EoEventDetail = {
         revenue: number;
         handovers: number;
     };
+};
+
+export type JerseySizeOption = {
+    id: number;
+    size: string;
+    sort_order: number;
 };
 
 export type EoRacepackRegistration = {

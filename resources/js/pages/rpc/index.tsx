@@ -83,9 +83,7 @@ export default function RpcIndex({ events }: Props) {
         } catch (error) {
             setResult(null);
             setMessage(
-                error instanceof Error
-                    ? error.message
-                    : 'Gagal memindai QR.',
+                error instanceof Error ? error.message : 'Gagal memindai QR.',
             );
         } finally {
             setProcessing(false);
@@ -157,9 +155,7 @@ export default function RpcIndex({ events }: Props) {
             );
         } catch (error) {
             setMessage(
-                error instanceof Error
-                    ? error.message
-                    : 'Gagal sinkronisasi.',
+                error instanceof Error ? error.message : 'Gagal sinkronisasi.',
             );
         } finally {
             setProcessing(false);
@@ -230,9 +226,7 @@ export default function RpcIndex({ events }: Props) {
                             </div>
 
                             <div className="grid gap-2">
-                                <Label htmlFor="qr_payload">
-                                    Payload QR
-                                </Label>
+                                <Label htmlFor="qr_payload">Payload QR</Label>
                                 <textarea
                                     id="qr_payload"
                                     value={qrPayload}
@@ -291,9 +285,7 @@ export default function RpcIndex({ events }: Props) {
                                         id="receiver_name"
                                         value={receiverName}
                                         onChange={(event) =>
-                                            setReceiverName(
-                                                event.target.value,
-                                            )
+                                            setReceiverName(event.target.value)
                                         }
                                         placeholder="Sesuai identitas"
                                     />
@@ -345,10 +337,7 @@ export default function RpcIndex({ events }: Props) {
                                         <div className="flex items-start justify-between gap-3">
                                             <div>
                                                 <p className="font-medium">
-                                                    {
-                                                        result.registration
-                                                            ?.name
-                                                    }
+                                                    {result.registration?.name}
                                                 </p>
                                                 <p className="text-sm text-muted-foreground">
                                                     {
@@ -356,17 +345,11 @@ export default function RpcIndex({ events }: Props) {
                                                             ?.category
                                                     }{' '}
                                                     ·{' '}
-                                                    {
-                                                        result.registration
-                                                            ?.event
-                                                    }
+                                                    {result.registration?.event}
                                                 </p>
                                             </div>
                                             <Badge variant="outline">
-                                                {
-                                                    result.registration
-                                                        ?.status
-                                                }
+                                                {result.registration?.status}
                                             </Badge>
                                         </div>
                                         <p className="mt-3 font-mono text-2xl font-bold">
@@ -382,7 +365,10 @@ export default function RpcIndex({ events }: Props) {
                                             </p>
                                             {result.handover && (
                                                 <p className="mt-1">
-                                                    {result.handover.receiverName}{' '}
+                                                    {
+                                                        result.handover
+                                                            .receiverName
+                                                    }{' '}
                                                     · {result.handover.desk} ·{' '}
                                                     {formatEventDateTime(
                                                         result.handover

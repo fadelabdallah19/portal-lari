@@ -23,6 +23,7 @@ use App\Models\City;
 use App\Models\Distance;
 use App\Models\Event;
 use App\Models\Handover;
+use App\Models\JerseySize;
 use App\Models\JerseyStock;
 use App\Models\PriceTier;
 use App\Models\PromoCode;
@@ -66,7 +67,7 @@ class EventController extends Controller
             ->orderByDesc('start_at')
             ->paginate(12)
             ->withQueryString()
-            ->through(fn (Event $event) => [
+            ->through(fn (Event $event): array => [
                 'id' => $event->id,
                 'slug' => $event->slug,
                 'name' => $event->name,
@@ -232,6 +233,7 @@ class EventController extends Controller
             ],
             'cities' => City::query()->orderBy('name')->get(['id', 'name']),
             'distances' => Distance::query()->orderBy('km')->get(['id', 'code', 'km']),
+            'jerseySizes' => JerseySize::query()->orderBy('sort_order')->orderBy('size')->pluck('size'),
             'staffCandidates' => User::query()
                 ->where('role', UserRole::Staff)
                 ->orderBy('name')
@@ -388,13 +390,17 @@ class EventController extends Controller
         Gate::authorize('update', $event);
 
         $data = $request->validated();
-        $user = User::query()->findOrFail($data['user_id']);
+        $staffUser = User::query()->whereKey($data['user_id'])->first();
 
-        if ($user->role !== UserRole::Staff) {
+        if ($staffUser === null) {
+            return back()->withErrors(['user_id' => 'Pengguna tidak ditemukan.']);
+        }
+
+        if ($staffUser->role !== UserRole::Staff) {
             return back()->withErrors(['user_id' => 'Pengguna yang dipilih bukan petugas RPC.']);
         }
 
-        if ($event->staffAssignments()->where('user_id', $user->id)->exists()) {
+        if ($event->staffAssignments()->where('user_id', $staffUser->id)->exists()) {
             return back()->withErrors(['user_id' => 'Petugas sudah ditugaskan pada event ini.']);
         }
 
@@ -463,6 +469,11 @@ class EventController extends Controller
             ->get();
 
         $stream = fopen('php://temp', 'r+');
+
+        if (! is_resource($stream)) {
+            throw new \RuntimeException('Unable to prepare the participant export.');
+        }
+
         fputcsv($stream, [
             'BIB',
             'Nama',
@@ -484,7 +495,7 @@ class EventController extends Controller
                 $registration->jersey_size,
                 $registration->rpcSlot?->location,
                 $registration->status->value,
-                $registration->handover?->handed_at?->toDateTimeString(),
+                $registration->handover?->handed_at->toDateTimeString(),
                 $registration->handover?->receiver_name,
             ]);
         }
@@ -517,7 +528,7 @@ class EventController extends Controller
                 'startAt' => $event->start_at->toIso8601String(),
                 'venue' => $event->venue,
             ],
-            'registrations' => $registrations->map(fn (Registration $registration) => [
+            'registrations' => $registrations->map(fn (Registration $registration): array => [
                 'id' => $registration->id,
                 'bib' => $registration->bib,
                 'name' => $registration->participant_name,

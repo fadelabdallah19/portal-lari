@@ -29,7 +29,7 @@ class GenerateTicketPdf
             ['text' => 'Kategori: '.$registration->category->name],
             ['text' => 'Tanggal: '.$registration->event->start_at->translatedFormat('d F Y, H:i')],
             ['text' => 'Lokasi: '.$registration->event->venue],
-            ['text' => 'RPC: '.($registration->rpcSlot?->location ?? 'Belum memilih slot')],
+            ['text' => 'RPC: '.(optional($registration->rpcSlot)->location ?? 'Belum memilih slot')],
             ['text' => 'Status: '.$registration->status->value],
             ['text' => 'Tunjukkan QR ini kepada petugas saat mengambil race pack.'],
         ], $qrJpeg);

@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\JerseySize;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -19,7 +20,7 @@ class UpdateJerseyStockRequest extends FormRequest
     {
         return [
             'stocks' => ['required', 'array'],
-            'stocks.*.size' => ['required', Rule::in(['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'])],
+            'stocks.*.size' => ['required', Rule::exists(JerseySize::class, 'size')],
             'stocks.*.prepared' => ['required', 'integer', 'min:0'],
         ];
     }

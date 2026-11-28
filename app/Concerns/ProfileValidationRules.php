@@ -2,6 +2,7 @@
 
 namespace App\Concerns;
 
+use App\Models\JerseySize;
 use App\Models\User;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Validation\Rule;
@@ -24,7 +25,7 @@ trait ProfileValidationRules
             'gender' => ['nullable', Rule::in(['male', 'female', 'other'])],
             'emergency_name' => ['nullable', 'string', 'max:255'],
             'emergency_phone' => ['nullable', 'string', 'max:30'],
-            'jersey_size' => ['nullable', Rule::in(['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'])],
+            'jersey_size' => ['nullable', Rule::exists(JerseySize::class, 'size')],
             'blood_type' => ['nullable', Rule::in(['A', 'B', 'AB', 'O', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'])],
         ];
     }

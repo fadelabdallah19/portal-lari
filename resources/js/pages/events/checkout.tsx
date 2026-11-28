@@ -33,11 +33,10 @@ type Participant = {
 type Props = {
     event: CheckoutEvent;
     runner: RunnerProfile;
+    jerseySizes: string[];
 };
 
-const jerseySizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'];
-
-export default function EventCheckout({ event, runner }: Props) {
+export default function EventCheckout({ event, runner, jerseySizes }: Props) {
     const firstCategory =
         event.categories.find((category) => category.remainingQuota > 0) ??
         event.categories[0];
@@ -52,7 +51,7 @@ export default function EventCheckout({ event, runner }: Props) {
                 name: runner.name,
                 email: runner.email,
                 birth_date: runner.birthDate ?? '',
-                jersey_size: runner.jerseySize ?? 'M',
+                jersey_size: runner.jerseySize ?? jerseySizes[0] ?? 'M',
                 waiver: false,
             },
         ] satisfies Participant[],
@@ -87,7 +86,7 @@ export default function EventCheckout({ event, runner }: Props) {
                 name: '',
                 email: '',
                 birth_date: '',
-                jersey_size: runner.jerseySize ?? 'M',
+                jersey_size: runner.jerseySize ?? jerseySizes[0] ?? 'M',
                 waiver: false,
             },
         ]);
@@ -174,8 +173,8 @@ export default function EventCheckout({ event, runner }: Props) {
                                         disabled={category.remainingQuota <= 0}
                                     >
                                         {category.name} · {category.distance} ·{' '}
-                                        {formatEventPrice(category.price)} · sisa{' '}
-                                        {category.remainingQuota}
+                                        {formatEventPrice(category.price)} ·
+                                        sisa {category.remainingQuota}
                                     </option>
                                 ))}
                             </select>
@@ -392,8 +391,8 @@ export default function EventCheckout({ event, runner }: Props) {
                                             className="mt-0.5 size-4 rounded border-input"
                                         />
                                         <span>
-                                            Saya menyetujui waiver dan menyatakan
-                                            data peserta benar.
+                                            Saya menyetujui waiver dan
+                                            menyatakan data peserta benar.
                                         </span>
                                     </label>
                                     <FieldError
@@ -501,8 +500,8 @@ export default function EventCheckout({ event, runner }: Props) {
                             </Button>
                             <p className="flex items-start gap-2 text-xs text-muted-foreground">
                                 <ShieldCheck className="mt-0.5 size-4 shrink-0" />
-                                Kuota dikunci secara transaksional untuk mencegah
-                                overbooking.
+                                Kuota dikunci secara transaksional untuk
+                                mencegah overbooking.
                             </p>
                         </CardContent>
                     </Card>

@@ -28,14 +28,12 @@ class RpcController extends Controller
     {
         $user = $request->user();
 
-        $events = $user->role === UserRole::Admin
-            ? Event::query()->orderBy('start_at')->get(['id', 'name', 'start_at', 'venue'])
-            : $user->staffAssignments()
-                ->with('event:id,name,start_at,venue')
-                ->get()
-                ->pluck('event')
-                ->filter()
-                ->values();
+        $events = Event::query()
+            ->when($user->role !== UserRole::Admin, fn ($query) => $query
+                ->whereHas('staffAssignments', fn ($staffQuery) => $staffQuery
+                    ->where('user_id', $user->id)))
+            ->orderBy('start_at')
+            ->get(['id', 'name', 'start_at', 'venue']);
 
         return Inertia::render('rpc/index', [
             'events' => $events->map(fn (Event $event) => [
@@ -49,7 +47,7 @@ class RpcController extends Controller
 
     public function scan(RpcScanRequest $request, TicketQrPayload $ticketQrPayload): JsonResponse
     {
-        $event = Event::query()->findOrFail($request->validated('event_id'));
+        $event = Event::query()->findOrFail((int) $request->validated('event_id'));
         $this->ensureAssigned($request->user(), $event);
 
         $registration = $ticketQrPayload->verify($request->validated('qr_payload'), $event);
@@ -80,7 +78,7 @@ class RpcController extends Controller
 
     public function handover(RpcHandoverRequest $request, TicketQrPayload $ticketQrPayload, LogAudit $logAudit): JsonResponse
     {
-        $event = Event::query()->findOrFail($request->validated('event_id'));
+        $event = Event::query()->findOrFail((int) $request->validated('event_id'));
         $this->ensureAssigned($request->user(), $event);
 
         $registration = $ticketQrPayload->verify($request->validated('qr_payload'), $event);
@@ -109,7 +107,7 @@ class RpcController extends Controller
         $results = [];
 
         foreach ($request->validated('items') as $index => $item) {
-            $event = Event::query()->find($item['event_id']);
+            $event = Event::query()->find((int) $item['event_id']);
 
             if ($event === null || ! $this->isAssigned($request->user(), $event)) {
                 $results[] = ['index' => $index, 'status' => 'forbidden', 'message' => 'Petugas tidak ditugaskan pada event ini.'];

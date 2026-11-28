@@ -31,10 +31,20 @@ use Illuminate\Support\Carbon;
  * @property EventStatus $status
  * @property string $qr_secret
  * @property Carbon|null $published_at
+ * @property int $paid_registrations_count
+ * @property int $pending_registrations_count
+ * @property int $handovers_count
  * @property-read Organizer $organizer
  * @property-read City $city
  * @property-read Collection<int, Category> $categories
  * @property-read Collection<int, RpcSlot> $rpcSlots
+ * @property-read Collection<int, PromoCode> $promoCodes
+ * @property-read Collection<int, StaffAssignment> $staffAssignments
+ * @property-read Collection<int, JerseyStock> $jerseyStocks
+ * @property-read Collection<int, Registration> $registrations
+ * @property-read int $paid_registrations_count
+ * @property-read int $pending_registrations_count
+ * @property-read int $handovers_count
  */
 #[Fillable([
     'organizer_id',

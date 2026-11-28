@@ -19,6 +19,7 @@ import {
 import { formatEventDate, formatEventPrice } from '@/lib/events';
 import { index as organizersIndex } from '@/routes/admin/organizers';
 import { index as eventsIndex } from '@/routes/admin/events';
+import { index as masterDataIndex } from '@/routes/admin/master-data';
 import type { AdminStats } from '@/types';
 
 type Props = {
@@ -49,14 +50,19 @@ export default function AdminDashboard({
             <Head title="Admin" />
 
             <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6">
-                <div>
-                    <h1 className="text-2xl font-bold tracking-tight">
-                        Admin portal
-                    </h1>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                        Verifikasi penyelenggara dan event, pantau pendaftaran
-                        serta pendapatan.
-                    </p>
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                    <div>
+                        <h1 className="text-2xl font-bold tracking-tight">
+                            Admin portal
+                        </h1>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                            Verifikasi penyelenggara dan event, pantau
+                            pendaftaran serta pendapatan.
+                        </p>
+                    </div>
+                    <Button asChild variant="outline">
+                        <Link href={masterDataIndex()}>Kelola master data</Link>
+                    </Button>
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -98,9 +104,7 @@ export default function AdminDashboard({
                                 </CardDescription>
                             </div>
                             <Button asChild variant="outline" size="sm">
-                                <Link href={organizersIndex()}>
-                                    Semua
-                                </Link>
+                                <Link href={organizersIndex()}>Semua</Link>
                             </Button>
                         </CardHeader>
                         <CardContent className="space-y-3">
@@ -123,9 +127,7 @@ export default function AdminDashboard({
                                                 {organizer.email}
                                             </p>
                                         </div>
-                                        <Badge variant="outline">
-                                            Pending
-                                        </Badge>
+                                        <Badge variant="outline">Pending</Badge>
                                     </div>
                                 ))
                             )}
@@ -163,11 +165,9 @@ export default function AdminDashboard({
                                                 {event.name}
                                             </p>
                                             <p className="text-muted-foreground">
-                                                {event.organizer} ·{' '}
-                                                {event.city} ·{' '}
-                                                {formatEventDate(
-                                                    event.startAt,
-                                                )}
+                                                {event.organizer} · {event.city}{' '}
+                                                ·{' '}
+                                                {formatEventDate(event.startAt)}
                                             </p>
                                         </div>
                                         <Badge variant="outline">

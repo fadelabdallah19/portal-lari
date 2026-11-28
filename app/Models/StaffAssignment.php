@@ -6,6 +6,14 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
+/**
+ * @property int $id
+ * @property int $event_id
+ * @property int $user_id
+ * @property string $desk
+ * @property-read Event $event
+ * @property-read User $user
+ */
 #[Fillable(['event_id', 'user_id', 'desk'])]
 class StaffAssignment extends Model
 {

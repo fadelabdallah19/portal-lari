@@ -61,4 +61,15 @@ class EventFactory extends Factory
             'published_at' => null,
         ]);
     }
+
+    /**
+     * Indicate that the event is awaiting review.
+     */
+    public function submitted(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'status' => EventStatus::Submitted,
+            'published_at' => null,
+        ]);
+    }
 }

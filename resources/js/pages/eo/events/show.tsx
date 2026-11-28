@@ -1,4 +1,4 @@
-import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
 import {
     CalendarDays,
     Download,
@@ -48,6 +48,7 @@ import {
 } from '@/routes/eo/staff';
 import { update as updateJerseyStock } from '@/routes/eo/jersey-stocks';
 import { exportMethod as exportParticipants } from '@/routes/eo/participants';
+import { importMethod as importResults } from '@/routes/eo/results';
 import {
     submit as submitEvent,
     update as updateEvent,
@@ -70,9 +71,8 @@ type Props = {
     cities: Array<{ id: number; name: string }>;
     distances: Array<{ id: number; code: string; km: string }>;
     staffCandidates: Array<{ id: number; name: string; email: string }>;
+    jerseySizes: string[];
 };
-
-const jerseySizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'];
 
 const statusLabels: Record<string, string> = {
     draft: 'Draft',
@@ -88,7 +88,19 @@ export default function EoEventShow({
     cities,
     distances,
     staffCandidates,
+    jerseySizes,
 }: Props) {
+    const resultsForm = useForm({ results_file: null as File | null });
+
+    function submitResults(formEvent: FormEvent<HTMLFormElement>) {
+        formEvent.preventDefault();
+        resultsForm.post(importResults.url(event.id), {
+            forceFormData: true,
+            preserveScroll: true,
+            onSuccess: () => resultsForm.reset(),
+        });
+    }
+
     return (
         <>
             <Head title={`Kelola ${event.name}`} />
@@ -154,6 +166,53 @@ export default function EoEventShow({
                     />
                 </div>
 
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Unggah hasil lomba</CardTitle>
+                        <CardDescription>
+                            Pilih CSV dengan kolom bib dan finish_time. Waktu
+                            harus berformat HH:MM:SS.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <form
+                            onSubmit={submitResults}
+                            className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end"
+                        >
+                            <div className="grid gap-2">
+                                <Label htmlFor="results_file">File CSV</Label>
+                                <Input
+                                    id="results_file"
+                                    name="results_file"
+                                    type="file"
+                                    accept=".csv,text/csv"
+                                    onChange={(event) =>
+                                        resultsForm.setData(
+                                            'results_file',
+                                            event.target.files?.[0] ?? null,
+                                        )
+                                    }
+                                />
+                                <FieldError
+                                    message={resultsForm.errors.results_file}
+                                />
+                            </div>
+                            <Button
+                                type="submit"
+                                disabled={
+                                    resultsForm.processing ||
+                                    resultsForm.data.results_file === null
+                                }
+                            >
+                                <Send />
+                                {resultsForm.processing
+                                    ? 'Mengunggah...'
+                                    : 'Impor hasil'}
+                            </Button>
+                        </form>
+                    </CardContent>
+                </Card>
+
                 <EventSettings event={event} cities={cities} />
 
                 <CategorySection event={event} distances={distances} />
@@ -164,7 +223,7 @@ export default function EoEventShow({
 
                 <StaffSection event={event} staffCandidates={staffCandidates} />
 
-                <JerseySection event={event} />
+                <JerseySection event={event} jerseySizes={jerseySizes} />
             </div>
         </>
     );
@@ -229,10 +288,7 @@ function EventSettings({
                         <select
                             value={form.data.city_id}
                             onChange={(e) =>
-                                form.setData(
-                                    'city_id',
-                                    Number(e.target.value),
-                                )
+                                form.setData('city_id', Number(e.target.value))
                             }
                             className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm"
                         >
@@ -309,9 +365,7 @@ function EventSettings({
                                     type="button"
                                     variant="outline"
                                     onClick={() =>
-                                        router.post(
-                                            submitEvent.url(event.id),
-                                        )
+                                        router.post(submitEvent.url(event.id))
                                     }
                                 >
                                     <Send />
@@ -434,10 +488,7 @@ function CategorySection({
                             type="number"
                             value={form.data.min_age}
                             onChange={(e) =>
-                                form.setData(
-                                    'min_age',
-                                    Number(e.target.value),
-                                )
+                                form.setData('min_age', Number(e.target.value))
                             }
                         />
                     </div>
@@ -516,8 +567,8 @@ function CategoryCard({
                         </span>
                     </p>
                     <p className="text-sm text-muted-foreground">
-                        Kuota {category.quota} · sisa{' '}
-                        {category.remainingQuota} · BIB {category.bibPrefix}
+                        Kuota {category.quota} · sisa {category.remainingQuota}{' '}
+                        · BIB {category.bibPrefix}
                     </p>
                 </div>
                 <Button
@@ -525,9 +576,7 @@ function CategoryCard({
                     size="sm"
                     onClick={() => {
                         if (
-                            window.confirm(
-                                `Hapus kategori ${category.name}?`,
-                            )
+                            window.confirm(`Hapus kategori ${category.name}?`)
                         ) {
                             router.delete(
                                 destroyCategory.url({
@@ -564,10 +613,8 @@ function CategoryCard({
                                         · {formatEventPrice(priceTier.price)}
                                     </p>
                                     <p className="text-xs text-muted-foreground">
-                                        {formatEventDate(
-                                            priceTier.startsOn,
-                                        )}{' '}
-                                        – {formatEventDate(priceTier.endsOn)}
+                                        {formatEventDate(priceTier.startsOn)} –{' '}
+                                        {formatEventDate(priceTier.endsOn)}
                                     </p>
                                 </div>
                                 <Button
@@ -618,10 +665,7 @@ function CategoryCard({
                             type="date"
                             value={priceForm.data.starts_on}
                             onChange={(e) =>
-                                priceForm.setData(
-                                    'starts_on',
-                                    e.target.value,
-                                )
+                                priceForm.setData('starts_on', e.target.value)
                             }
                         />
                         <Input
@@ -759,9 +803,7 @@ function PromoSection({ event }: { event: EoEventDetail }) {
                     />
                     <select
                         value={form.data.type}
-                        onChange={(e) =>
-                            form.setData('type', e.target.value)
-                        }
+                        onChange={(e) => form.setData('type', e.target.value)}
                         className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
                     >
                         <option value="percent">Persen</option>
@@ -822,8 +864,7 @@ function RpcSection({ event }: { event: EoEventDetail }) {
                             <p className="font-medium">{slot.location}</p>
                             <p className="text-muted-foreground">
                                 {formatEventDate(slot.startAt)} · kapasitas{' '}
-                                {slot.capacity} · sisa{' '}
-                                {slot.remainingCapacity}
+                                {slot.capacity} · sisa {slot.remainingCapacity}
                             </p>
                         </div>
                         <Button
@@ -857,9 +898,7 @@ function RpcSection({ event }: { event: EoEventDetail }) {
                     <Input
                         type="datetime-local"
                         value={form.data.end_at}
-                        onChange={(e) =>
-                            form.setData('end_at', e.target.value)
-                        }
+                        onChange={(e) => form.setData('end_at', e.target.value)}
                     />
                     <Input
                         value={form.data.location}
@@ -974,7 +1013,13 @@ function StaffSection({
     );
 }
 
-function JerseySection({ event }: { event: EoEventDetail }) {
+function JerseySection({
+    event,
+    jerseySizes,
+}: {
+    event: EoEventDetail;
+    jerseySizes: string[];
+}) {
     const initialStocks = jerseySizes.map((size) => {
         const existing = event.jerseyStocks.find(
             (stock: EoJerseyStock) => stock.size === size,

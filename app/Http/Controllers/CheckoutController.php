@@ -9,6 +9,7 @@ use App\Enums\OrganizerStatus;
 use App\Http\Requests\CheckoutRequest;
 use App\Models\Category;
 use App\Models\Event;
+use App\Models\JerseySize;
 use App\Models\PriceTier;
 use App\Models\RpcSlot;
 use Illuminate\Http\RedirectResponse;
@@ -90,6 +91,7 @@ class CheckoutController extends Controller
                 'emergencyName' => $request->user()->emergency_name,
                 'emergencyPhone' => $request->user()->emergency_phone,
             ],
+            'jerseySizes' => JerseySize::query()->orderBy('sort_order')->orderBy('size')->pluck('size'),
         ]);
     }
 
@@ -97,7 +99,7 @@ class CheckoutController extends Controller
     {
         $this->ensureVisible($event);
 
-        $order = $createOrder->handle($request->user(), $event, $request->validated());
+        $order = $createOrder->handle($request->user(), $event, $request->checkoutData());
 
         return to_route('orders.payment', $order);
     }

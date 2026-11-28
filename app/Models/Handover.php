@@ -6,7 +6,22 @@ use App\Enums\ReceiverType;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Support\Carbon;
 
+/**
+ * @property int $id
+ * @property string|null $client_uuid
+ * @property int $registration_id
+ * @property int $staff_id
+ * @property string $desk
+ * @property ReceiverType $receiver_type
+ * @property string $receiver_name
+ * @property string|null $proof_path
+ * @property Carbon $handed_at
+ * @property bool $synced_offline
+ * @property-read Registration $registration
+ * @property-read User $staff
+ */
 #[Fillable([
     'client_uuid',
     'registration_id',

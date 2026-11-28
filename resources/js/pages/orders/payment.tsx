@@ -10,10 +10,7 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
-import {
-    formatEventDateTime,
-    formatEventPrice,
-} from '@/lib/events';
+import { formatEventDateTime, formatEventPrice } from '@/lib/events';
 import { index as ticketsIndex } from '@/routes/tickets';
 import { simulate } from '@/routes/orders/payment';
 import type { PaymentOrder } from '@/types';
@@ -73,9 +70,7 @@ export default function OrderPayment({ order, sandbox }: Props) {
                         </div>
                         <Badge
                             variant={
-                                order.status === 'paid'
-                                    ? 'default'
-                                    : 'outline'
+                                order.status === 'paid' ? 'default' : 'outline'
                             }
                         >
                             {statusLabels[order.status] ?? order.status}
@@ -98,9 +93,7 @@ export default function OrderPayment({ order, sandbox }: Props) {
                                 <span className="text-muted-foreground">
                                     Subtotal
                                 </span>
-                                <span>
-                                    {formatEventPrice(order.subtotal)}
-                                </span>
+                                <span>{formatEventPrice(order.subtotal)}</span>
                             </div>
                             {order.discount > 0 && (
                                 <div className="flex justify-between gap-3">
@@ -150,10 +143,10 @@ export default function OrderPayment({ order, sandbox }: Props) {
                                     <p className="mt-2 text-muted-foreground">
                                         Transfer ke virtual account{' '}
                                         <span className="font-mono font-medium text-foreground">
-                                            8808 {order.code.replace('ORD-', '')}
+                                            8808{' '}
+                                            {order.code.replace('ORD-', '')}
                                         </span>{' '}
-                                        sebesar{' '}
-                                        {formatEventPrice(order.total)}.
+                                        sebesar {formatEventPrice(order.total)}.
                                     </p>
                                 </div>
                                 {sandbox && (

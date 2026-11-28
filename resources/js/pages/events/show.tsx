@@ -284,19 +284,13 @@ export default function EventShow({ event }: Props) {
 
                             {canRegister ? (
                                 <Button asChild className="w-full" size="lg">
-                                    <Link
-                                        href={checkoutCreate.url(event.slug)}
-                                    >
+                                    <Link href={checkoutCreate.url(event.slug)}>
                                         <Ticket />
                                         {registrationButtonLabel(event)}
                                     </Link>
                                 </Button>
                             ) : (
-                                <Button
-                                    className="w-full"
-                                    size="lg"
-                                    disabled
-                                >
+                                <Button className="w-full" size="lg" disabled>
                                     <Ticket />
                                     {registrationButtonLabel(event)}
                                 </Button>

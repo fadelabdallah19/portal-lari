@@ -24,14 +24,7 @@ class HandlePaymentWebhook
     /**
      * Process a payment gateway callback idempotently.
      *
-     * @param  array{
-     *     order_code: string,
-     *     gateway_ref: string,
-     *     amount: int,
-     *     method?: string|null,
-     *     status?: string,
-     *     paid_at?: string|null
-     * }  $payload
+     * @param  array<string, mixed>  $payload
      */
     public function handle(array $payload): Payment
     {

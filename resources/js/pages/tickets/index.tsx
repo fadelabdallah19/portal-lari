@@ -18,11 +18,7 @@ import {
 import { payment as orderPayment } from '@/routes/orders';
 import { show as eventShow } from '@/routes/events';
 import { show as ticketShow } from '@/routes/tickets';
-import type {
-    Paginated,
-    PendingOrder,
-    TicketSummary,
-} from '@/types';
+import type { Paginated, PendingOrder, TicketSummary } from '@/types';
 
 type Props = {
     registrations: Paginated<TicketSummary>;
@@ -36,10 +32,7 @@ const statusLabels: Record<string, string> = {
     cancelled: 'Dibatalkan',
 };
 
-export default function TicketsIndex({
-    registrations,
-    pendingOrders,
-}: Props) {
+export default function TicketsIndex({ registrations, pendingOrders }: Props) {
     return (
         <>
             <Head title="Tiket Saya" />
@@ -101,9 +94,7 @@ export default function TicketsIndex({
                                 <Ticket className="size-5 text-muted-foreground" />
                             </div>
                             <div>
-                                <p className="font-medium">
-                                    Belum ada tiket
-                                </p>
+                                <p className="font-medium">Belum ada tiket</p>
                                 <p className="text-sm text-muted-foreground">
                                     Tiket muncul setelah pembayaran berhasil.
                                 </p>
@@ -153,7 +144,8 @@ export default function TicketsIndex({
                                     )}
                                     <div className="flex items-center justify-between gap-3">
                                         <span className="font-mono text-lg font-semibold">
-                                            {registration.bib ?? 'BIB belum terbit'}
+                                            {registration.bib ??
+                                                'BIB belum terbit'}
                                         </span>
                                         <Button asChild size="sm">
                                             <Link
@@ -166,9 +158,7 @@ export default function TicketsIndex({
                                         </Button>
                                     </div>
                                     <Link
-                                        href={eventShow(
-                                            registration.eventSlug,
-                                        )}
+                                        href={eventShow(registration.eventSlug)}
                                         className="text-xs text-muted-foreground underline-offset-4 hover:underline"
                                     >
                                         Lihat detail event

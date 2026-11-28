@@ -32,11 +32,7 @@ const statusLabels: Record<string, string> = {
     finished: 'Selesai',
 };
 
-export default function EoEventsIndex({
-    events,
-    cities,
-    canCreate,
-}: Props) {
+export default function EoEventsIndex({ events, cities, canCreate }: Props) {
     const form = useForm({
         name: '',
         description: '',
@@ -225,9 +221,7 @@ export default function EoEventsIndex({
                                         <Input
                                             id="registration_close"
                                             type="date"
-                                            value={
-                                                form.data.registration_close
-                                            }
+                                            value={form.data.registration_close}
                                             onChange={(event) =>
                                                 form.setData(
                                                     'registration_close',

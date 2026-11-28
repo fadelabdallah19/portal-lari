@@ -81,6 +81,8 @@ class TicketController extends Controller
                 'participantName' => $registration->participant_name,
                 'participantEmail' => $registration->participant_email,
                 'bib' => $registration->bib,
+                'finishTimeSeconds' => $registration->finish_time_seconds,
+                'finishRank' => $registration->finish_rank,
                 'status' => $registration->status->value,
                 'proxyName' => $registration->proxy_name,
                 'event' => [
@@ -89,7 +91,7 @@ class TicketController extends Controller
                     'name' => $registration->event->name,
                     'startAt' => $registration->event->start_at->toIso8601String(),
                     'venue' => $registration->event->venue,
-                    'city' => $registration->event->city?->name,
+                    'city' => $registration->event->city->name,
                 ],
                 'category' => $registration->category->name,
                 'rpcSlot' => $registration->rpcSlot === null ? null : [

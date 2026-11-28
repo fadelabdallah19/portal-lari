@@ -44,9 +44,7 @@ export default function EoRacepack({ event, registrations, stats }: Props) {
         return registrations.filter(
             (registration) =>
                 registration.name.toLowerCase().includes(normalized) ||
-                (registration.bib ?? '')
-                    .toLowerCase()
-                    .includes(normalized) ||
+                (registration.bib ?? '').toLowerCase().includes(normalized) ||
                 registration.category.toLowerCase().includes(normalized),
         );
     }, [query, registrations]);

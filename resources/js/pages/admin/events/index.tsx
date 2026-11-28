@@ -33,7 +33,7 @@ export default function AdminEvents({ events, filters, statuses }: Props) {
     function changeStatus(event: AdminEvent, status: string) {
         const reviewNote =
             status === 'revision'
-                ? window.prompt('Catatan revisi untuk penyelenggara:') ?? ''
+                ? (window.prompt('Catatan revisi untuk penyelenggara:') ?? '')
                 : '';
 
         router.patch(
@@ -111,11 +111,9 @@ export default function AdminEvents({ events, filters, statuses }: Props) {
                                                 {event.name}
                                             </CardTitle>
                                             <CardDescription>
-                                                {event.organizer} ·{' '}
-                                                {event.city} ·{' '}
-                                                {formatEventDate(
-                                                    event.startAt,
-                                                )}
+                                                {event.organizer} · {event.city}{' '}
+                                                ·{' '}
+                                                {formatEventDate(event.startAt)}
                                             </CardDescription>
                                         </div>
                                         <Badge variant="outline">

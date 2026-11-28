@@ -23,11 +23,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatEventDateTime } from '@/lib/events';
 import { index as ticketsIndex } from '@/routes/tickets';
-import {
-    pdf,
-    proxy,
-    proxyLetter,
-} from '@/routes/tickets';
+import { pdf, proxy, proxyLetter } from '@/routes/tickets';
 import type { TicketDetail } from '@/types';
 
 type Props = {
@@ -55,7 +51,9 @@ export default function TicketShow({ registration }: Props) {
 
     return (
         <>
-            <Head title={`Tiket ${registration.bib ?? registration.event.name}`} />
+            <Head
+                title={`Tiket ${registration.bib ?? registration.event.name}`}
+            />
 
             <div className="mx-auto w-full max-w-4xl space-y-6 p-4 sm:p-6">
                 <Link
@@ -120,6 +118,24 @@ export default function TicketShow({ registration }: Props) {
                                     {registration.bib ?? 'Belum terbit'}
                                 </p>
                             </div>
+                            {registration.finishTimeSeconds !== null && (
+                                <div className="rounded-lg border bg-muted/30 p-3">
+                                    <p className="text-xs text-muted-foreground">
+                                        Hasil lomba
+                                    </p>
+                                    <p className="mt-1 font-semibold">
+                                        Waktu finis{' '}
+                                        {formatFinishTime(
+                                            registration.finishTimeSeconds,
+                                        )}
+                                    </p>
+                                    {registration.finishRank !== null && (
+                                        <p className="text-muted-foreground">
+                                            Peringkat #{registration.finishRank}
+                                        </p>
+                                    )}
+                                </div>
+                            )}
                             <div>
                                 <p className="text-xs text-muted-foreground">
                                     Peserta
@@ -133,7 +149,9 @@ export default function TicketShow({ registration }: Props) {
                             </div>
                             <p className="flex items-center gap-2 text-muted-foreground">
                                 <CalendarDays className="size-4" />
-                                {formatEventDateTime(registration.event.startAt)}
+                                {formatEventDateTime(
+                                    registration.event.startAt,
+                                )}
                             </p>
                             <p className="flex items-center gap-2 text-muted-foreground">
                                 <MapPin className="size-4" />
@@ -144,9 +162,7 @@ export default function TicketShow({ registration }: Props) {
                             </p>
                             {registration.rpcSlot && (
                                 <div className="rounded-lg border p-3">
-                                    <p className="font-medium">
-                                        Jadwal RPC
-                                    </p>
+                                    <p className="font-medium">Jadwal RPC</p>
                                     <p className="text-muted-foreground">
                                         {registration.rpcSlot.location} ·{' '}
                                         {formatEventDateTime(
@@ -241,4 +257,14 @@ export default function TicketShow({ registration }: Props) {
             </div>
         </>
     );
+}
+
+function formatFinishTime(totalSeconds: number): string {
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+
+    return [hours, minutes, seconds]
+        .map((value) => String(value).padStart(2, '0'))
+        .join(':');
 }

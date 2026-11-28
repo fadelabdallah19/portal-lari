@@ -29,6 +29,12 @@ use Illuminate\Support\Carbon;
  * @property int $price
  * @property string|null $proxy_name
  * @property Carbon|null $waiver_accepted_at
+ * @property-read Order $order
+ * @property-read User|null $user
+ * @property-read Event $event
+ * @property-read Category $category
+ * @property-read RpcSlot|null $rpcSlot
+ * @property-read Handover|null $handover
  */
 #[Fillable([
     'order_id',

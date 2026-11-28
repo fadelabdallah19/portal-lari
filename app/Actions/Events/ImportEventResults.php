@@ -103,7 +103,14 @@ class ImportEventResults
             $ranksByBib[$bib] = $previousRank;
         }
 
-        DB::transaction(function () use ($registrationsByBib, $resultsByBib, $ranksByBib): void {
+        DB::transaction(function () use ($event, $registrationsByBib, $resultsByBib, $ranksByBib): void {
+            $event->registrations()
+                ->whereNotNull('finish_time_seconds')
+                ->update([
+                    'finish_time_seconds' => null,
+                    'finish_rank' => null,
+                ]);
+
             foreach ($resultsByBib as $bib => $finishTimeSeconds) {
                 $registrationsByBib->get($bib)->update([
                     'finish_time_seconds' => $finishTimeSeconds,

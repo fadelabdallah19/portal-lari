@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\EventController as AdminEventController;
+use App\Http\Controllers\Admin\MasterDataController;
 use App\Http\Controllers\Admin\OrganizerController as AdminOrganizerController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\DashboardController;
@@ -80,6 +81,16 @@ Route::middleware(['auth', 'verified', 'role:admin'])
         Route::patch('organizers/{organizer}', [AdminOrganizerController::class, 'update'])->name('organizers.update');
         Route::get('events', [AdminEventController::class, 'index'])->name('events.index');
         Route::patch('events/{event}', [AdminEventController::class, 'update'])->name('events.update');
+        Route::get('master-data', [MasterDataController::class, 'index'])->name('master-data.index');
+        Route::post('master-data/cities', [MasterDataController::class, 'storeCity'])->name('master-data.cities.store');
+        Route::patch('master-data/cities/{city}', [MasterDataController::class, 'updateCity'])->name('master-data.cities.update');
+        Route::delete('master-data/cities/{city}', [MasterDataController::class, 'destroyCity'])->name('master-data.cities.destroy');
+        Route::post('master-data/distances', [MasterDataController::class, 'storeDistance'])->name('master-data.distances.store');
+        Route::patch('master-data/distances/{distance}', [MasterDataController::class, 'updateDistance'])->name('master-data.distances.update');
+        Route::delete('master-data/distances/{distance}', [MasterDataController::class, 'destroyDistance'])->name('master-data.distances.destroy');
+        Route::post('master-data/jersey-sizes', [MasterDataController::class, 'storeJerseySize'])->name('master-data.jersey-sizes.store');
+        Route::patch('master-data/jersey-sizes/{jerseySize}', [MasterDataController::class, 'updateJerseySize'])->name('master-data.jersey-sizes.update');
+        Route::delete('master-data/jersey-sizes/{jerseySize}', [MasterDataController::class, 'destroyJerseySize'])->name('master-data.jersey-sizes.destroy');
     });
 
 Route::prefix('{current_team}')

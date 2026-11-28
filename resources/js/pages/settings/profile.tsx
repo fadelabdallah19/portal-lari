@@ -13,6 +13,7 @@ import { send } from '@/routes/verification';
 
 type PageProps = {
     auth: Auth;
+    jerseySizes: string[];
 };
 
 export default function Profile({
@@ -22,7 +23,7 @@ export default function Profile({
     mustVerifyEmail: boolean;
     status?: string;
 }) {
-    const { auth } = usePage<PageProps>().props;
+    const { auth, jerseySizes } = usePage<PageProps>().props;
     const profileValue = (key: string): string =>
         (auth.user[key] as string | null | undefined) ?? '';
 
@@ -108,7 +109,9 @@ export default function Profile({
                                         id="birth_date"
                                         name="birth_date"
                                         type="date"
-                                        defaultValue={profileValue('birth_date').slice(0, 10)}
+                                        defaultValue={profileValue(
+                                            'birth_date',
+                                        ).slice(0, 10)}
                                     />
                                     <InputError message={errors.birth_date} />
                                 </div>
@@ -123,7 +126,9 @@ export default function Profile({
                                     >
                                         <option value="">Belum diisi</option>
                                         <option value="male">Laki-laki</option>
-                                        <option value="female">Perempuan</option>
+                                        <option value="female">
+                                            Perempuan
+                                        </option>
                                         <option value="other">Lainnya</option>
                                     </select>
                                     <InputError message={errors.gender} />
@@ -136,20 +141,35 @@ export default function Profile({
                                     <select
                                         id="blood_type"
                                         name="blood_type"
-                                        defaultValue={profileValue('blood_type')}
+                                        defaultValue={profileValue(
+                                            'blood_type',
+                                        )}
                                         className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
                                     >
-                                        <option value="">Tidak diketahui</option>
-                                        {['A', 'B', 'AB', 'O', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map(
-                                            (bloodType) => (
-                                                <option
-                                                    key={bloodType}
-                                                    value={bloodType}
-                                                >
-                                                    {bloodType}
-                                                </option>
-                                            ),
-                                        )}
+                                        <option value="">
+                                            Tidak diketahui
+                                        </option>
+                                        {[
+                                            'A',
+                                            'B',
+                                            'AB',
+                                            'O',
+                                            'A+',
+                                            'A-',
+                                            'B+',
+                                            'B-',
+                                            'AB+',
+                                            'AB-',
+                                            'O+',
+                                            'O-',
+                                        ].map((bloodType) => (
+                                            <option
+                                                key={bloodType}
+                                                value={bloodType}
+                                            >
+                                                {bloodType}
+                                            </option>
+                                        ))}
                                     </select>
                                     <InputError message={errors.blood_type} />
                                 </div>
@@ -161,10 +181,14 @@ export default function Profile({
                                     <Input
                                         id="emergency_name"
                                         name="emergency_name"
-                                        defaultValue={profileValue('emergency_name')}
+                                        defaultValue={profileValue(
+                                            'emergency_name',
+                                        )}
                                         placeholder="Nama kontak darurat"
                                     />
-                                    <InputError message={errors.emergency_name} />
+                                    <InputError
+                                        message={errors.emergency_name}
+                                    />
                                 </div>
 
                                 <div className="grid gap-2">
@@ -174,10 +198,14 @@ export default function Profile({
                                     <Input
                                         id="emergency_phone"
                                         name="emergency_phone"
-                                        defaultValue={profileValue('emergency_phone')}
+                                        defaultValue={profileValue(
+                                            'emergency_phone',
+                                        )}
                                         placeholder="08xxxxxxxxxx"
                                     />
-                                    <InputError message={errors.emergency_phone} />
+                                    <InputError
+                                        message={errors.emergency_phone}
+                                    />
                                 </div>
 
                                 <div className="grid gap-2">
@@ -187,17 +215,17 @@ export default function Profile({
                                     <select
                                         id="jersey_size"
                                         name="jersey_size"
-                                        defaultValue={profileValue('jersey_size')}
+                                        defaultValue={profileValue(
+                                            'jersey_size',
+                                        )}
                                         className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
                                     >
                                         <option value="">Belum diisi</option>
-                                        {['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'].map(
-                                            (size) => (
-                                                <option key={size} value={size}>
-                                                    {size}
-                                                </option>
-                                            ),
-                                        )}
+                                        {jerseySizes.map((size) => (
+                                            <option key={size} value={size}>
+                                                {size}
+                                            </option>
+                                        ))}
                                     </select>
                                     <InputError message={errors.jersey_size} />
                                 </div>
