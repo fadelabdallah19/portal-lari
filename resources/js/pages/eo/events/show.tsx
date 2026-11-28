@@ -1,0 +1,1072 @@
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
+import {
+    CalendarDays,
+    Download,
+    Mail,
+    Plus,
+    Save,
+    Send,
+    Trash2,
+    Users,
+} from 'lucide-react';
+import type { FormEvent } from 'react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+    Card,
+    CardContent,
+    CardDescription,
+    CardHeader,
+    CardTitle,
+} from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { formatEventDate, formatEventPrice } from '@/lib/events';
+import {
+    destroy as destroyCategory,
+    store as storeCategory,
+} from '@/routes/eo/categories';
+import {
+    destroy as destroyPriceTier,
+    store as storePriceTier,
+} from '@/routes/eo/price-tiers';
+import {
+    destroy as destroyRacepackItem,
+    store as storeRacepackItem,
+} from '@/routes/eo/racepack-items';
+import {
+    destroy as destroyPromoCode,
+    store as storePromoCode,
+} from '@/routes/eo/promo-codes';
+import {
+    destroy as destroyRpcSlot,
+    store as storeRpcSlot,
+} from '@/routes/eo/rpc-slots';
+import {
+    destroy as destroyStaff,
+    store as storeStaff,
+} from '@/routes/eo/staff';
+import { update as updateJerseyStock } from '@/routes/eo/jersey-stocks';
+import { exportMethod as exportParticipants } from '@/routes/eo/participants';
+import {
+    submit as submitEvent,
+    update as updateEvent,
+} from '@/routes/eo/events';
+import {
+    racepack as racepackRoute,
+    reminders as remindersRoute,
+} from '@/routes/eo';
+import type {
+    EoCategory,
+    EoEventDetail,
+    EoJerseyStock,
+    EoPromoCode,
+    EoRpcSlot,
+    EoStaff,
+} from '@/types';
+
+type Props = {
+    event: EoEventDetail;
+    cities: Array<{ id: number; name: string }>;
+    distances: Array<{ id: number; code: string; km: string }>;
+    staffCandidates: Array<{ id: number; name: string; email: string }>;
+};
+
+const jerseySizes = ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'];
+
+const statusLabels: Record<string, string> = {
+    draft: 'Draft',
+    submitted: 'Menunggu verifikasi',
+    revision: 'Perlu revisi',
+    published: 'Published',
+    closed: 'Ditutup',
+    finished: 'Selesai',
+};
+
+export default function EoEventShow({
+    event,
+    cities,
+    distances,
+    staffCandidates,
+}: Props) {
+    return (
+        <>
+            <Head title={`Kelola ${event.name}`} />
+
+            <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                        <p className="text-sm text-muted-foreground">
+                            Panel penyelenggara
+                        </p>
+                        <h1 className="mt-1 text-2xl font-bold tracking-tight">
+                            {event.name}
+                        </h1>
+                        <p className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+                            <CalendarDays className="size-4" />
+                            {formatEventDate(event.startAt)} · {event.venue},{' '}
+                            {event.city}
+                            <Badge variant="outline">
+                                {statusLabels[event.status] ?? event.status}
+                            </Badge>
+                        </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                        <Button asChild variant="outline">
+                            <Link href={racepackRoute(event.id)}>
+                                Dashboard race pack
+                            </Link>
+                        </Button>
+                        <Button asChild variant="outline">
+                            <a href={exportParticipants.url(event.id)}>
+                                <Download />
+                                Export peserta
+                            </a>
+                        </Button>
+                        <Button
+                            variant="outline"
+                            onClick={() =>
+                                router.post(remindersRoute.url(event.id))
+                            }
+                        >
+                            <Mail />
+                            Kirim pengingat
+                        </Button>
+                    </div>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                    <StatCard
+                        label="Peserta aktif"
+                        value={event.stats.paidRegistrations}
+                    />
+                    <StatCard
+                        label="Menunggu bayar"
+                        value={event.stats.pendingRegistrations}
+                    />
+                    <StatCard
+                        label="Race pack diambil"
+                        value={event.stats.handovers}
+                    />
+                    <StatCard
+                        label="Pendapatan"
+                        value={formatEventPrice(event.stats.revenue)}
+                    />
+                </div>
+
+                <EventSettings event={event} cities={cities} />
+
+                <CategorySection event={event} distances={distances} />
+
+                <PromoSection event={event} />
+
+                <RpcSection event={event} />
+
+                <StaffSection event={event} staffCandidates={staffCandidates} />
+
+                <JerseySection event={event} />
+            </div>
+        </>
+    );
+}
+
+function StatCard({ label, value }: { label: string; value: number | string }) {
+    return (
+        <Card>
+            <CardContent className="pt-6">
+                <p className="text-xs text-muted-foreground">{label}</p>
+                <p className="mt-1 text-2xl font-bold">{value}</p>
+            </CardContent>
+        </Card>
+    );
+}
+
+function EventSettings({
+    event,
+    cities,
+}: {
+    event: EoEventDetail;
+    cities: Props['cities'];
+}) {
+    const form = useForm({
+        name: event.name,
+        description: event.description ?? '',
+        city_id: event.cityId,
+        start_at: toDateTimeLocal(event.startAt),
+        registration_close: event.registrationClose,
+        venue: event.venue,
+        gpx_path: event.gpxPath ?? '',
+    });
+
+    function submit(formEvent: FormEvent<HTMLFormElement>) {
+        formEvent.preventDefault();
+        form.patch(updateEvent.url(event.id), { preserveScroll: true });
+    }
+
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle>Pengaturan event</CardTitle>
+                <CardDescription>
+                    Perbarui informasi dasar event. Pengajuan verifikasi
+                    memerlukan minimal satu kategori.
+                </CardDescription>
+            </CardHeader>
+            <CardContent>
+                <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+                    <div className="grid gap-2">
+                        <Label>Nama event</Label>
+                        <Input
+                            value={form.data.name}
+                            onChange={(e) =>
+                                form.setData('name', e.target.value)
+                            }
+                        />
+                        <FieldError message={form.errors.name} />
+                    </div>
+                    <div className="grid gap-2">
+                        <Label>Kota</Label>
+                        <select
+                            value={form.data.city_id}
+                            onChange={(e) =>
+                                form.setData(
+                                    'city_id',
+                                    Number(e.target.value),
+                                )
+                            }
+                            className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm"
+                        >
+                            {cities.map((city) => (
+                                <option key={city.id} value={city.id}>
+                                    {city.name}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                    <div className="grid gap-2">
+                        <Label>Tanggal event</Label>
+                        <Input
+                            type="datetime-local"
+                            value={form.data.start_at}
+                            onChange={(e) =>
+                                form.setData('start_at', e.target.value)
+                            }
+                        />
+                        <FieldError message={form.errors.start_at} />
+                    </div>
+                    <div className="grid gap-2">
+                        <Label>Pendaftaran ditutup</Label>
+                        <Input
+                            type="date"
+                            value={form.data.registration_close}
+                            onChange={(e) =>
+                                form.setData(
+                                    'registration_close',
+                                    e.target.value,
+                                )
+                            }
+                        />
+                        <FieldError message={form.errors.registration_close} />
+                    </div>
+                    <div className="grid gap-2">
+                        <Label>Lokasi</Label>
+                        <Input
+                            value={form.data.venue}
+                            onChange={(e) =>
+                                form.setData('venue', e.target.value)
+                            }
+                        />
+                        <FieldError message={form.errors.venue} />
+                    </div>
+                    <div className="grid gap-2">
+                        <Label>GPX path (opsional)</Label>
+                        <Input
+                            value={form.data.gpx_path}
+                            onChange={(e) =>
+                                form.setData('gpx_path', e.target.value)
+                            }
+                        />
+                    </div>
+                    <div className="grid gap-2 sm:col-span-2">
+                        <Label>Deskripsi</Label>
+                        <textarea
+                            value={form.data.description}
+                            onChange={(e) =>
+                                form.setData('description', e.target.value)
+                            }
+                            rows={3}
+                            className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
+                        />
+                    </div>
+                    <div className="flex flex-wrap gap-2 sm:col-span-2">
+                        <Button type="submit" disabled={form.processing}>
+                            <Save />
+                            Simpan perubahan
+                        </Button>
+                        {event.status !== 'submitted' &&
+                            event.status !== 'published' && (
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() =>
+                                        router.post(
+                                            submitEvent.url(event.id),
+                                        )
+                                    }
+                                >
+                                    <Send />
+                                    Ajukan verifikasi
+                                </Button>
+                            )}
+                    </div>
+                </form>
+            </CardContent>
+        </Card>
+    );
+}
+
+function CategorySection({
+    event,
+    distances,
+}: {
+    event: EoEventDetail;
+    distances: Props['distances'];
+}) {
+    const form = useForm({
+        distance_id: distances[0]?.id ?? 0,
+        name: '',
+        bib_prefix: '',
+        quota: 100,
+        min_age: 17,
+        cutoff_minutes: 180,
+    });
+
+    function submit(formEvent: FormEvent<HTMLFormElement>) {
+        formEvent.preventDefault();
+        form.post(storeCategory.url(event.id), {
+            preserveScroll: true,
+            onSuccess: () => form.reset('name', 'bib_prefix'),
+        });
+    }
+
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle>Kategori dan kuota</CardTitle>
+                <CardDescription>
+                    Kuota per kategori dilindungi transaksi dan row lock saat
+                    checkout.
+                </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+                {event.categories.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">
+                        Belum ada kategori.
+                    </p>
+                ) : (
+                    event.categories.map((category) => (
+                        <CategoryCard
+                            key={category.id}
+                            eventId={event.id}
+                            category={category}
+                        />
+                    ))
+                )}
+
+                <form
+                    onSubmit={submit}
+                    className="grid gap-3 rounded-lg border p-4 sm:grid-cols-3"
+                >
+                    <div className="grid gap-2">
+                        <Label>Jarak</Label>
+                        <select
+                            value={form.data.distance_id}
+                            onChange={(e) =>
+                                form.setData(
+                                    'distance_id',
+                                    Number(e.target.value),
+                                )
+                            }
+                            className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm"
+                        >
+                            {distances.map((distance) => (
+                                <option key={distance.id} value={distance.id}>
+                                    {distance.code} · {Number(distance.km)} km
+                                </option>
+                            ))}
+                        </select>
+                    </div>
+                    <div className="grid gap-2">
+                        <Label>Nama kategori</Label>
+                        <Input
+                            value={form.data.name}
+                            onChange={(e) =>
+                                form.setData('name', e.target.value)
+                            }
+                            placeholder="10K Umum"
+                        />
+                        <FieldError message={form.errors.name} />
+                    </div>
+                    <div className="grid gap-2">
+                        <Label>Prefix BIB</Label>
+                        <Input
+                            value={form.data.bib_prefix}
+                            onChange={(e) =>
+                                form.setData('bib_prefix', e.target.value)
+                            }
+                            placeholder="10"
+                        />
+                        <FieldError message={form.errors.bib_prefix} />
+                    </div>
+                    <div className="grid gap-2">
+                        <Label>Kuota</Label>
+                        <Input
+                            type="number"
+                            value={form.data.quota}
+                            onChange={(e) =>
+                                form.setData('quota', Number(e.target.value))
+                            }
+                        />
+                    </div>
+                    <div className="grid gap-2">
+                        <Label>Usia minimum</Label>
+                        <Input
+                            type="number"
+                            value={form.data.min_age}
+                            onChange={(e) =>
+                                form.setData(
+                                    'min_age',
+                                    Number(e.target.value),
+                                )
+                            }
+                        />
+                    </div>
+                    <div className="grid gap-2">
+                        <Label>Cutoff (menit)</Label>
+                        <Input
+                            type="number"
+                            value={form.data.cutoff_minutes}
+                            onChange={(e) =>
+                                form.setData(
+                                    'cutoff_minutes',
+                                    Number(e.target.value),
+                                )
+                            }
+                        />
+                    </div>
+                    <Button
+                        type="submit"
+                        className="sm:col-span-3"
+                        disabled={form.processing}
+                    >
+                        <Plus />
+                        Tambah kategori
+                    </Button>
+                </form>
+            </CardContent>
+        </Card>
+    );
+}
+
+function CategoryCard({
+    eventId,
+    category,
+}: {
+    eventId: number;
+    category: EoCategory;
+}) {
+    const priceForm = useForm({
+        label: 'normal',
+        price: 250000,
+        starts_on: '',
+        ends_on: '',
+    });
+    const itemForm = useForm({ name: '' });
+
+    function submitPrice(formEvent: FormEvent<HTMLFormElement>) {
+        formEvent.preventDefault();
+        priceForm.post(
+            storePriceTier.url({ event: eventId, category: category.id }),
+            { preserveScroll: true },
+        );
+    }
+
+    function submitItem(formEvent: FormEvent<HTMLFormElement>) {
+        formEvent.preventDefault();
+        itemForm.post(
+            storeRacepackItem.url({
+                event: eventId,
+                category: category.id,
+            }),
+            {
+                preserveScroll: true,
+                onSuccess: () => itemForm.reset(),
+            },
+        );
+    }
+
+    return (
+        <div className="rounded-lg border p-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                    <p className="font-medium">
+                        {category.name}{' '}
+                        <span className="text-sm text-muted-foreground">
+                            · {category.distance}
+                        </span>
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                        Kuota {category.quota} · sisa{' '}
+                        {category.remainingQuota} · BIB {category.bibPrefix}
+                    </p>
+                </div>
+                <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => {
+                        if (
+                            window.confirm(
+                                `Hapus kategori ${category.name}?`,
+                            )
+                        ) {
+                            router.delete(
+                                destroyCategory.url({
+                                    event: eventId,
+                                    category: category.id,
+                                }),
+                            );
+                        }
+                    }}
+                >
+                    <Trash2 />
+                    Hapus
+                </Button>
+            </div>
+
+            <div className="mt-4 grid gap-4 lg:grid-cols-2">
+                <div className="space-y-2">
+                    <p className="text-sm font-medium">Harga</p>
+                    {category.priceTiers.length === 0 ? (
+                        <p className="text-sm text-muted-foreground">
+                            Belum ada harga.
+                        </p>
+                    ) : (
+                        category.priceTiers.map((priceTier) => (
+                            <div
+                                key={priceTier.id}
+                                className="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm"
+                            >
+                                <div>
+                                    <p className="font-medium">
+                                        {priceTier.label === 'early_bird'
+                                            ? 'Early bird'
+                                            : 'Normal'}{' '}
+                                        · {formatEventPrice(priceTier.price)}
+                                    </p>
+                                    <p className="text-xs text-muted-foreground">
+                                        {formatEventDate(
+                                            priceTier.startsOn,
+                                        )}{' '}
+                                        – {formatEventDate(priceTier.endsOn)}
+                                    </p>
+                                </div>
+                                <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    onClick={() =>
+                                        router.delete(
+                                            destroyPriceTier.url({
+                                                event: eventId,
+                                                category: category.id,
+                                                priceTier: priceTier.id,
+                                            }),
+                                        )
+                                    }
+                                >
+                                    <Trash2 />
+                                </Button>
+                            </div>
+                        ))
+                    )}
+
+                    <form
+                        onSubmit={submitPrice}
+                        className="grid gap-2 rounded-md border p-3 sm:grid-cols-2"
+                    >
+                        <select
+                            value={priceForm.data.label}
+                            onChange={(e) =>
+                                priceForm.setData('label', e.target.value)
+                            }
+                            className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
+                        >
+                            <option value="early_bird">Early bird</option>
+                            <option value="normal">Normal</option>
+                        </select>
+                        <Input
+                            type="number"
+                            value={priceForm.data.price}
+                            onChange={(e) =>
+                                priceForm.setData(
+                                    'price',
+                                    Number(e.target.value),
+                                )
+                            }
+                            placeholder="Harga"
+                        />
+                        <Input
+                            type="date"
+                            value={priceForm.data.starts_on}
+                            onChange={(e) =>
+                                priceForm.setData(
+                                    'starts_on',
+                                    e.target.value,
+                                )
+                            }
+                        />
+                        <Input
+                            type="date"
+                            value={priceForm.data.ends_on}
+                            onChange={(e) =>
+                                priceForm.setData('ends_on', e.target.value)
+                            }
+                        />
+                        <Button
+                            type="submit"
+                            size="sm"
+                            className="sm:col-span-2"
+                            disabled={priceForm.processing}
+                        >
+                            Tambah harga
+                        </Button>
+                    </form>
+                </div>
+
+                <div className="space-y-2">
+                    <p className="text-sm font-medium">Isi race pack</p>
+                    <div className="flex flex-wrap gap-2">
+                        {category.racepackItems.map((item) => (
+                            <Badge key={item.id} variant="secondary">
+                                {item.name}
+                                <button
+                                    type="button"
+                                    className="ml-1 text-muted-foreground hover:text-destructive"
+                                    onClick={() =>
+                                        router.delete(
+                                            destroyRacepackItem.url({
+                                                event: eventId,
+                                                category: category.id,
+                                                racepackItem: item.id,
+                                            }),
+                                        )
+                                    }
+                                >
+                                    ×
+                                </button>
+                            </Badge>
+                        ))}
+                    </div>
+                    <form onSubmit={submitItem} className="flex gap-2">
+                        <Input
+                            value={itemForm.data.name}
+                            onChange={(e) =>
+                                itemForm.setData('name', e.target.value)
+                            }
+                            placeholder="Jersey, medali, ..."
+                        />
+                        <Button
+                            type="submit"
+                            size="icon"
+                            disabled={itemForm.processing}
+                        >
+                            <Plus />
+                        </Button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+function PromoSection({ event }: { event: EoEventDetail }) {
+    const form = useForm({
+        code: '',
+        type: 'percent',
+        value: 10,
+        max_use: 100,
+    });
+
+    function submit(formEvent: FormEvent<HTMLFormElement>) {
+        formEvent.preventDefault();
+        form.post(storePromoCode.url(event.id), {
+            preserveScroll: true,
+            onSuccess: () => form.reset('code'),
+        });
+    }
+
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle>Kode promo</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+                {event.promoCodes.map((promoCode: EoPromoCode) => (
+                    <div
+                        key={promoCode.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm"
+                    >
+                        <div>
+                            <p className="font-mono font-medium">
+                                {promoCode.code}
+                            </p>
+                            <p className="text-muted-foreground">
+                                {promoCode.type === 'percent'
+                                    ? `${promoCode.value}%`
+                                    : formatEventPrice(promoCode.value)}{' '}
+                                · dipakai {promoCode.used}
+                                {promoCode.maxUse
+                                    ? ` / ${promoCode.maxUse}`
+                                    : ''}
+                            </p>
+                        </div>
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() =>
+                                router.delete(
+                                    destroyPromoCode.url({
+                                        event: event.id,
+                                        promoCode: promoCode.id,
+                                    }),
+                                )
+                            }
+                        >
+                            <Trash2 />
+                        </Button>
+                    </div>
+                ))}
+
+                <form
+                    onSubmit={submit}
+                    className="grid gap-3 rounded-lg border p-4 sm:grid-cols-5"
+                >
+                    <Input
+                        value={form.data.code}
+                        onChange={(e) =>
+                            form.setData('code', e.target.value.toUpperCase())
+                        }
+                        placeholder="KODE"
+                    />
+                    <select
+                        value={form.data.type}
+                        onChange={(e) =>
+                            form.setData('type', e.target.value)
+                        }
+                        className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
+                    >
+                        <option value="percent">Persen</option>
+                        <option value="nominal">Nominal</option>
+                    </select>
+                    <Input
+                        type="number"
+                        value={form.data.value}
+                        onChange={(e) =>
+                            form.setData('value', Number(e.target.value))
+                        }
+                    />
+                    <Input
+                        type="number"
+                        value={form.data.max_use}
+                        onChange={(e) =>
+                            form.setData('max_use', Number(e.target.value))
+                        }
+                    />
+                    <Button type="submit" disabled={form.processing}>
+                        <Plus />
+                        Tambah
+                    </Button>
+                </form>
+            </CardContent>
+        </Card>
+    );
+}
+
+function RpcSection({ event }: { event: EoEventDetail }) {
+    const form = useForm({
+        start_at: '',
+        end_at: '',
+        location: '',
+        capacity: 100,
+    });
+
+    function submit(formEvent: FormEvent<HTMLFormElement>) {
+        formEvent.preventDefault();
+        form.post(storeRpcSlot.url(event.id), {
+            preserveScroll: true,
+            onSuccess: () => form.reset(),
+        });
+    }
+
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle>Slot pengambilan race pack</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+                {event.rpcSlots.map((slot: EoRpcSlot) => (
+                    <div
+                        key={slot.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm"
+                    >
+                        <div>
+                            <p className="font-medium">{slot.location}</p>
+                            <p className="text-muted-foreground">
+                                {formatEventDate(slot.startAt)} · kapasitas{' '}
+                                {slot.capacity} · sisa{' '}
+                                {slot.remainingCapacity}
+                            </p>
+                        </div>
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() =>
+                                router.delete(
+                                    destroyRpcSlot.url({
+                                        event: event.id,
+                                        rpcSlot: slot.id,
+                                    }),
+                                )
+                            }
+                        >
+                            <Trash2 />
+                        </Button>
+                    </div>
+                ))}
+
+                <form
+                    onSubmit={submit}
+                    className="grid gap-3 rounded-lg border p-4 sm:grid-cols-5"
+                >
+                    <Input
+                        type="datetime-local"
+                        value={form.data.start_at}
+                        onChange={(e) =>
+                            form.setData('start_at', e.target.value)
+                        }
+                    />
+                    <Input
+                        type="datetime-local"
+                        value={form.data.end_at}
+                        onChange={(e) =>
+                            form.setData('end_at', e.target.value)
+                        }
+                    />
+                    <Input
+                        value={form.data.location}
+                        onChange={(e) =>
+                            form.setData('location', e.target.value)
+                        }
+                        placeholder="Lokasi"
+                    />
+                    <Input
+                        type="number"
+                        value={form.data.capacity}
+                        onChange={(e) =>
+                            form.setData('capacity', Number(e.target.value))
+                        }
+                    />
+                    <Button type="submit" disabled={form.processing}>
+                        <Plus />
+                        Tambah
+                    </Button>
+                </form>
+            </CardContent>
+        </Card>
+    );
+}
+
+function StaffSection({
+    event,
+    staffCandidates,
+}: {
+    event: EoEventDetail;
+    staffCandidates: Props['staffCandidates'];
+}) {
+    const form = useForm({
+        user_id: staffCandidates[0]?.id ?? 0,
+        desk: 'Meja 1',
+    });
+
+    function submit(formEvent: FormEvent<HTMLFormElement>) {
+        formEvent.preventDefault();
+        form.post(storeStaff.url(event.id), {
+            preserveScroll: true,
+        });
+    }
+
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle>Petugas RPC</CardTitle>
+                <CardDescription>
+                    Petugas hanya dapat memindai peserta pada event yang
+                    ditugaskan.
+                </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+                {event.staff.map((staff: EoStaff) => (
+                    <div
+                        key={staff.id}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm"
+                    >
+                        <div>
+                            <p className="font-medium">{staff.name}</p>
+                            <p className="text-muted-foreground">
+                                {staff.email} · {staff.desk}
+                            </p>
+                        </div>
+                        <Button
+                            variant="ghost"
+                            size="icon"
+                            onClick={() =>
+                                router.delete(
+                                    destroyStaff.url({
+                                        event: event.id,
+                                        staffAssignment: staff.id,
+                                    }),
+                                )
+                            }
+                        >
+                            <Trash2 />
+                        </Button>
+                    </div>
+                ))}
+
+                <form
+                    onSubmit={submit}
+                    className="grid gap-3 rounded-lg border p-4 sm:grid-cols-3"
+                >
+                    <select
+                        value={form.data.user_id}
+                        onChange={(e) =>
+                            form.setData('user_id', Number(e.target.value))
+                        }
+                        className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
+                    >
+                        {staffCandidates.map((candidate) => (
+                            <option key={candidate.id} value={candidate.id}>
+                                {candidate.name} · {candidate.email}
+                            </option>
+                        ))}
+                    </select>
+                    <Input
+                        value={form.data.desk}
+                        onChange={(e) => form.setData('desk', e.target.value)}
+                        placeholder="Meja"
+                    />
+                    <Button type="submit" disabled={form.processing}>
+                        <Users />
+                        Tugaskan
+                    </Button>
+                </form>
+            </CardContent>
+        </Card>
+    );
+}
+
+function JerseySection({ event }: { event: EoEventDetail }) {
+    const initialStocks = jerseySizes.map((size) => {
+        const existing = event.jerseyStocks.find(
+            (stock: EoJerseyStock) => stock.size === size,
+        );
+
+        return {
+            size,
+            prepared: existing?.prepared ?? 0,
+        };
+    });
+
+    const form = useForm({ stocks: initialStocks });
+
+    function updatePrepared(size: string, prepared: number) {
+        form.setData(
+            'stocks',
+            form.data.stocks.map((stock) =>
+                stock.size === size ? { ...stock, prepared } : stock,
+            ),
+        );
+    }
+
+    function submit(formEvent: FormEvent<HTMLFormElement>) {
+        formEvent.preventDefault();
+        form.patch(updateJerseyStock.url(event.id), {
+            preserveScroll: true,
+        });
+    }
+
+    return (
+        <Card>
+            <CardHeader>
+                <CardTitle>Rekap jersey</CardTitle>
+                <CardDescription>
+                    Jumlah stok yang disiapkan per ukuran.
+                </CardDescription>
+            </CardHeader>
+            <CardContent>
+                <form onSubmit={submit} className="space-y-3">
+                    <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                        {form.data.stocks.map((stock) => {
+                            const existing = event.jerseyStocks.find(
+                                (item) => item.size === stock.size,
+                            );
+
+                            return (
+                                <div
+                                    key={stock.size}
+                                    className="rounded-md border p-3"
+                                >
+                                    <Label>{stock.size}</Label>
+                                    <Input
+                                        type="number"
+                                        value={stock.prepared}
+                                        onChange={(e) =>
+                                            updatePrepared(
+                                                stock.size,
+                                                Number(e.target.value),
+                                            )
+                                        }
+                                        className="mt-2"
+                                    />
+                                    {existing && (
+                                        <p className="mt-1 text-xs text-muted-foreground">
+                                            Terpakai {existing.issued} · sisa{' '}
+                                            {existing.remaining}
+                                        </p>
+                                    )}
+                                </div>
+                            );
+                        })}
+                    </div>
+                    <Button type="submit" disabled={form.processing}>
+                        <Save />
+                        Simpan stok
+                    </Button>
+                </form>
+            </CardContent>
+        </Card>
+    );
+}
+
+function FieldError({ message }: { message?: string }) {
+    return message ? (
+        <p className="text-sm text-destructive">{message}</p>
+    ) : null;
+}
+
+function toDateTimeLocal(iso: string): string {
+    const date = new Date(iso);
+    const offset = date.getTimezoneOffset();
+    const local = new Date(date.getTime() - offset * 60 * 1000);
+
+    return local.toISOString().slice(0, 16);
+}

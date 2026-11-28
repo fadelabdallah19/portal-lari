@@ -28,6 +28,7 @@ import {
 } from '@/lib/events';
 import { cn } from '@/lib/utils';
 import { index as eventsIndex } from '@/routes/events';
+import { create as checkoutCreate } from '@/routes/events/checkout';
 import type { EventCategoryDetail, EventDetail } from '@/types';
 
 type Props = {
@@ -281,17 +282,28 @@ export default function EventShow({ event }: Props) {
                                 </div>
                             </div>
 
-                            <Button
-                                className="w-full"
-                                size="lg"
-                                disabled={!canRegister}
-                            >
-                                <Ticket />
-                                {registrationButtonLabel(event)}
-                            </Button>
+                            {canRegister ? (
+                                <Button asChild className="w-full" size="lg">
+                                    <Link
+                                        href={checkoutCreate.url(event.slug)}
+                                    >
+                                        <Ticket />
+                                        {registrationButtonLabel(event)}
+                                    </Link>
+                                </Button>
+                            ) : (
+                                <Button
+                                    className="w-full"
+                                    size="lg"
+                                    disabled
+                                >
+                                    <Ticket />
+                                    {registrationButtonLabel(event)}
+                                </Button>
+                            )}
                             <p className="text-xs text-muted-foreground">
-                                Pendaftaran online dan pembayaran akan tersedia
-                                pada tahap berikutnya.
+                                Kuota ditahan 24 jam setelah order dibuat.
+                                Pembayaran dilakukan melalui halaman order.
                             </p>
                         </CardContent>
                     </Card>

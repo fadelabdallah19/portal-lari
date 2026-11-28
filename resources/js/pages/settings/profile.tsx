@@ -87,6 +87,122 @@ export default function Profile({
                                 />
                             </div>
 
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <div className="grid gap-2">
+                                    <Label htmlFor="phone">Nomor telepon</Label>
+                                    <Input
+                                        id="phone"
+                                        name="phone"
+                                        defaultValue={profileValue('phone')}
+                                        placeholder="08xxxxxxxxxx"
+                                        autoComplete="tel"
+                                    />
+                                    <InputError message={errors.phone} />
+                                </div>
+
+                                <div className="grid gap-2">
+                                    <Label htmlFor="birth_date">
+                                        Tanggal lahir
+                                    </Label>
+                                    <Input
+                                        id="birth_date"
+                                        name="birth_date"
+                                        type="date"
+                                        defaultValue={profileValue('birth_date').slice(0, 10)}
+                                    />
+                                    <InputError message={errors.birth_date} />
+                                </div>
+
+                                <div className="grid gap-2">
+                                    <Label htmlFor="gender">Gender</Label>
+                                    <select
+                                        id="gender"
+                                        name="gender"
+                                        defaultValue={profileValue('gender')}
+                                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                                    >
+                                        <option value="">Belum diisi</option>
+                                        <option value="male">Laki-laki</option>
+                                        <option value="female">Perempuan</option>
+                                        <option value="other">Lainnya</option>
+                                    </select>
+                                    <InputError message={errors.gender} />
+                                </div>
+
+                                <div className="grid gap-2">
+                                    <Label htmlFor="blood_type">
+                                        Golongan darah
+                                    </Label>
+                                    <select
+                                        id="blood_type"
+                                        name="blood_type"
+                                        defaultValue={profileValue('blood_type')}
+                                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                                    >
+                                        <option value="">Tidak diketahui</option>
+                                        {['A', 'B', 'AB', 'O', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map(
+                                            (bloodType) => (
+                                                <option
+                                                    key={bloodType}
+                                                    value={bloodType}
+                                                >
+                                                    {bloodType}
+                                                </option>
+                                            ),
+                                        )}
+                                    </select>
+                                    <InputError message={errors.blood_type} />
+                                </div>
+
+                                <div className="grid gap-2">
+                                    <Label htmlFor="emergency_name">
+                                        Kontak darurat
+                                    </Label>
+                                    <Input
+                                        id="emergency_name"
+                                        name="emergency_name"
+                                        defaultValue={profileValue('emergency_name')}
+                                        placeholder="Nama kontak darurat"
+                                    />
+                                    <InputError message={errors.emergency_name} />
+                                </div>
+
+                                <div className="grid gap-2">
+                                    <Label htmlFor="emergency_phone">
+                                        Telepon darurat
+                                    </Label>
+                                    <Input
+                                        id="emergency_phone"
+                                        name="emergency_phone"
+                                        defaultValue={profileValue('emergency_phone')}
+                                        placeholder="08xxxxxxxxxx"
+                                    />
+                                    <InputError message={errors.emergency_phone} />
+                                </div>
+
+                                <div className="grid gap-2">
+                                    <Label htmlFor="jersey_size">
+                                        Ukuran jersey
+                                    </Label>
+                                    <select
+                                        id="jersey_size"
+                                        name="jersey_size"
+                                        defaultValue={profileValue('jersey_size')}
+                                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                                    >
+                                        <option value="">Belum diisi</option>
+                                        {['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL'].map(
+                                            (size) => (
+                                                <option key={size} value={size}>
+                                                    {size}
+                                                </option>
+                                            ),
+                                        )}
+                                    </select>
+                                    <InputError message={errors.jersey_size} />
+                                </div>
+                            </div>
+
                             {mustVerifyEmail &&
                                 auth.user.email_verified_at === null && (
                                     <div>

@@ -23,6 +23,8 @@ use Illuminate\Support\Carbon;
  * @property Carbon $birth_date
  * @property string $jersey_size
  * @property string|null $bib
+ * @property int|null $finish_time_seconds
+ * @property int|null $finish_rank
  * @property RegistrationStatus $status
  * @property int $price
  * @property string|null $proxy_name
@@ -39,6 +41,8 @@ use Illuminate\Support\Carbon;
     'birth_date',
     'jersey_size',
     'bib',
+    'finish_time_seconds',
+    'finish_rank',
     'status',
     'price',
     'proxy_name',

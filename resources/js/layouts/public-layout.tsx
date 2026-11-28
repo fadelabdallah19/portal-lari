@@ -1,10 +1,17 @@
 import { Link, usePage } from '@inertiajs/react';
-import { CalendarDays, LayoutDashboard, LogIn, UserPlus } from 'lucide-react';
+import {
+    CalendarDays,
+    LayoutDashboard,
+    LogIn,
+    Ticket,
+    UserPlus,
+} from 'lucide-react';
 import type { ReactNode } from 'react';
 import AppLogoIcon from '@/components/app-logo-icon';
 import { Button } from '@/components/ui/button';
 import { dashboard, login, register } from '@/routes';
 import { index as eventsIndex } from '@/routes/events';
+import { index as ticketsIndex } from '@/routes/tickets';
 
 export default function PublicLayout({ children }: { children: ReactNode }) {
     const { auth, currentTeam, name } = usePage().props;
@@ -33,14 +40,24 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
                         </Button>
 
                         {auth.user ? (
-                            <Button asChild>
-                                <Link href={dashboardUrl}>
-                                    <LayoutDashboard />
-                                    <span className="hidden sm:inline">
-                                        Dashboard
-                                    </span>
-                                </Link>
-                            </Button>
+                            <>
+                                <Button variant="ghost" asChild>
+                                    <Link href={ticketsIndex()}>
+                                        <Ticket />
+                                        <span className="hidden sm:inline">
+                                            Tiket Saya
+                                        </span>
+                                    </Link>
+                                </Button>
+                                <Button asChild>
+                                    <Link href={dashboardUrl}>
+                                        <LayoutDashboard />
+                                        <span className="hidden sm:inline">
+                                            Dashboard
+                                        </span>
+                                    </Link>
+                                </Button>
+                            </>
                         ) : (
                             <>
                                 <Button variant="ghost" asChild>

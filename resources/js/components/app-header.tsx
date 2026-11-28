@@ -5,7 +5,11 @@ import {
     Folder,
     LayoutGrid,
     Menu,
+    ScanLine,
     Search,
+    ShieldCheck,
+    Store,
+    Ticket,
 } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
 import AppLogoIcon from '@/components/app-logo-icon';
@@ -42,7 +46,11 @@ import { useCurrentUrl } from '@/hooks/use-current-url';
 import { useInitials } from '@/hooks/use-initials';
 import { cn, toUrl } from '@/lib/utils';
 import { dashboard } from '@/routes';
+import { dashboard as adminDashboard } from '@/routes/admin';
+import { index as eoEventsIndex } from '@/routes/eo/events';
 import { index as eventsIndex } from '@/routes/events';
+import { index as rpcIndex } from '@/routes/rpc';
+import { index as ticketsIndex } from '@/routes/tickets';
 import type { BreadcrumbItem, NavItem } from '@/types';
 
 type Props = {
@@ -71,6 +79,7 @@ export function AppHeader({ breadcrumbs = [] }: Props) {
     const getInitials = useInitials();
     const { isCurrentUrl, whenCurrentUrl } = useCurrentUrl();
     const dashboardUrl = currentTeam ? dashboard(currentTeam.slug) : '/';
+    const role = auth.user.role;
 
     const mainNavItems: NavItem[] = [
         {
@@ -83,7 +92,36 @@ export function AppHeader({ breadcrumbs = [] }: Props) {
             href: eventsIndex(),
             icon: CalendarDays,
         },
+        {
+            title: 'Tiket Saya',
+            href: ticketsIndex(),
+            icon: Ticket,
+        },
     ];
+
+    if (role === 'staff' || role === 'admin') {
+        mainNavItems.push({
+            title: 'Scan RPC',
+            href: rpcIndex(),
+            icon: ScanLine,
+        });
+    }
+
+    if (role === 'organizer' || role === 'admin') {
+        mainNavItems.push({
+            title: 'Panel EO',
+            href: eoEventsIndex(),
+            icon: Store,
+        });
+    }
+
+    if (role === 'admin') {
+        mainNavItems.push({
+            title: 'Admin',
+            href: adminDashboard(),
+            icon: ShieldCheck,
+        });
+    }
 
     return (
         <>

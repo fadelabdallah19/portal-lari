@@ -5,6 +5,14 @@ export type User = {
     avatar?: string;
     email_verified_at: string | null;
     two_factor_enabled?: boolean;
+    role: 'runner' | 'organizer' | 'staff' | 'admin';
+    phone?: string | null;
+    birth_date?: string | null;
+    gender?: string | null;
+    emergency_name?: string | null;
+    emergency_phone?: string | null;
+    jersey_size?: string | null;
+    blood_type?: string | null;
     created_at: string;
     updated_at: string;
     [key: string]: unknown;

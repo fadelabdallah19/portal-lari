@@ -2,10 +2,56 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Actions\Audit\LogAudit;
+use App\Enums\OrganizerStatus;
 use App\Http\Controllers\Controller;
-use Illuminate\Http\Request;
+use App\Http\Requests\AdminUpdateOrganizerRequest;
+use App\Models\Organizer;
+use Illuminate\Http\RedirectResponse;
+use Inertia\Inertia;
+use Inertia\Response;
 
 class OrganizerController extends Controller
 {
-    //
+    public function index(): Response
+    {
+        $organizers = Organizer::query()
+            ->with('user:id,name,email')
+            ->withCount('events')
+            ->latest()
+            ->paginate(20)
+            ->withQueryString()
+            ->through(fn (Organizer $organizer) => [
+                'id' => $organizer->id,
+                'name' => $organizer->name,
+                'user' => $organizer->user->name,
+                'email' => $organizer->user->email,
+                'status' => $organizer->status->value,
+                'eventsCount' => $organizer->events_count,
+                'verifiedAt' => $organizer->verified_at?->toIso8601String(),
+                'reviewNote' => $organizer->review_note,
+            ]);
+
+        return Inertia::render('admin/organizers/index', [
+            'organizers' => $organizers,
+        ]);
+    }
+
+    public function update(AdminUpdateOrganizerRequest $request, Organizer $organizer, LogAudit $logAudit): RedirectResponse
+    {
+        $status = OrganizerStatus::from($request->validated('status'));
+
+        $organizer->update([
+            'status' => $status,
+            'review_note' => $request->validated('review_note'),
+            'verified_at' => $status === OrganizerStatus::Verified ? now() : null,
+        ]);
+
+        $logAudit->handle($request->user(), 'organizer.reviewed', $organizer, [
+            'status' => $status->value,
+            'review_note' => $request->validated('review_note'),
+        ]);
+
+        return back();
+    }
 }

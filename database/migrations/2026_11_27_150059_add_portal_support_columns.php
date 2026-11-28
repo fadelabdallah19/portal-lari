@@ -23,10 +23,19 @@ return new class extends Migration
                 ->constrained('promo_codes')
                 ->nullOnDelete();
         });
+
+        Schema::table('handovers', function (Blueprint $table) {
+            $table->string('client_uuid', 64)->nullable()->unique()->after('id');
+        });
     }
 
     public function down(): void
     {
+        Schema::table('handovers', function (Blueprint $table) {
+            $table->dropUnique(['client_uuid']);
+            $table->dropColumn('client_uuid');
+        });
+
         Schema::table('orders', function (Blueprint $table) {
             $table->dropConstrainedForeignId('promo_code_id');
         });
