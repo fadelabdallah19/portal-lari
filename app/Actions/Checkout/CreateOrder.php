@@ -195,7 +195,9 @@ class CreateOrder
             $stock = $stocks->get($size);
 
             if ($stock === null) {
-                continue;
+                throw ValidationException::withMessages([
+                    'participants' => "Stok jersey ukuran {$size} belum disiapkan.",
+                ]);
             }
 
             $remaining = $stock->prepared - (int) ($used[$size] ?? 0);

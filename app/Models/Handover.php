@@ -17,6 +17,7 @@ use Illuminate\Support\Carbon;
  * @property ReceiverType $receiver_type
  * @property string $receiver_name
  * @property string|null $proof_path
+ * @property array<int, string>|null $items_checked
  * @property Carbon $handed_at
  * @property bool $synced_offline
  * @property-read Registration $registration
@@ -30,6 +31,7 @@ use Illuminate\Support\Carbon;
     'receiver_type',
     'receiver_name',
     'proof_path',
+    'items_checked',
     'handed_at',
     'synced_offline',
 ])]
@@ -41,6 +43,7 @@ class Handover extends Model
             'receiver_type' => ReceiverType::class,
             'handed_at' => 'datetime',
             'synced_offline' => 'boolean',
+            'items_checked' => 'array',
         ];
     }
 

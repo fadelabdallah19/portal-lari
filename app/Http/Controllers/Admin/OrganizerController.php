@@ -30,6 +30,18 @@ class OrganizerController extends Controller
                 'eventsCount' => $organizer->events_count,
                 'verifiedAt' => $organizer->verified_at?->toIso8601String(),
                 'reviewNote' => $organizer->review_note,
+                'documents' => collect($organizer->documents ?? [])->map(function (array|string $document, int $index) use ($organizer): array {
+                    if (is_string($document)) {
+                        return ['label' => $document, 'url' => $document];
+                    }
+
+                    return [
+                        'label' => $document['label'] ?? 'Dokumen pendukung',
+                        'url' => isset($document['path'])
+                            ? route('admin.organizers.documents.show', [$organizer, $index])
+                            : ($document['url'] ?? '#'),
+                    ];
+                })->values()->all(),
             ]);
 
         return Inertia::render('admin/organizers/index', [

@@ -80,6 +80,21 @@ it('downloads the owner e-ticket as a pdf', function () {
     expect($response->getContent())->toStartWith('%PDF-');
 });
 
+it('downloads a calendar event for the ticket owner', function () {
+    $user = User::factory()->create();
+    $registration = makeTicketRegistration(['user_id' => $user->id]);
+
+    $response = $this->actingAs($user)
+        ->get(route('tickets.calendar', $registration))
+        ->assertOk()
+        ->assertHeader('content-type', 'text/calendar; charset=UTF-8');
+
+    expect($response->getContent())
+        ->toContain('BEGIN:VCALENDAR')
+        ->toContain('SUMMARY:'.$registration->event->name)
+        ->toContain('BIB '.$registration->bib);
+});
+
 it('lets the owner set a proxy and download a proxy letter', function () {
     $user = User::factory()->create();
     $registration = makeTicketRegistration(['user_id' => $user->id]);

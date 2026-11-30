@@ -5,11 +5,14 @@ namespace App\Http\Controllers\Eo;
 use App\Actions\Audit\LogAudit;
 use App\Actions\Events\ImportEventResults;
 use App\Enums\EventStatus;
+use App\Enums\PaymentStatus;
+use App\Enums\RacepackStatus;
 use App\Enums\RegistrationStatus;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ImportEventResultsRequest;
 use App\Http\Requests\StoreCategoryRequest;
+use App\Http\Requests\StoreEventAnnouncementRequest;
 use App\Http\Requests\StoreEventRequest;
 use App\Http\Requests\StorePriceTierRequest;
 use App\Http\Requests\StorePromoCodeRequest;
@@ -17,14 +20,18 @@ use App\Http\Requests\StoreRpcSlotRequest;
 use App\Http\Requests\StoreStaffAssignmentRequest;
 use App\Http\Requests\UpdateEventRequest;
 use App\Http\Requests\UpdateJerseyStockRequest;
+use App\Http\Requests\UpdateRacepackStatusRequest;
+use App\Mail\EventAnnouncementMail;
 use App\Mail\EventReminder;
 use App\Models\Category;
 use App\Models\City;
 use App\Models\Distance;
 use App\Models\Event;
+use App\Models\EventAnnouncement;
 use App\Models\Handover;
 use App\Models\JerseySize;
 use App\Models\JerseyStock;
+use App\Models\Payment;
 use App\Models\PriceTier;
 use App\Models\PromoCode;
 use App\Models\RacepackItem;
@@ -35,10 +42,12 @@ use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
@@ -109,6 +118,13 @@ class EventController extends Controller
         $event->qr_secret = Str::random(64);
         $event->save();
 
+        JerseySize::query()->pluck('size')->each(fn (string $size) => JerseyStock::query()->firstOrCreate([
+            'event_id' => $event->id,
+            'size' => $size,
+        ], [
+            'prepared' => 0,
+        ]));
+
         $logAudit->handle($request->user(), 'event.created', $event, ['slug' => $slug]);
 
         return to_route('eo.events.show', $event);
@@ -141,6 +157,24 @@ class EventController extends Controller
         $revenue = (int) $event->registrations()
             ->where('status', RegistrationStatus::Paid)
             ->sum('price');
+        $revenueByCategory = $event->registrations()
+            ->where('registrations.status', RegistrationStatus::Paid)
+            ->join('categories', 'categories.id', '=', 'registrations.category_id')
+            ->selectRaw('categories.name as category, SUM(registrations.price) as revenue')
+            ->groupBy('categories.name')
+            ->orderBy('categories.name')
+            ->get()
+            ->map(fn ($row): array => ['category' => $row->category, 'revenue' => (int) $row->revenue])
+            ->all();
+        $revenueByMethod = Payment::query()
+            ->where('status', PaymentStatus::Paid)
+            ->whereHas('order.registrations', fn ($query) => $query->where('event_id', $event->id))
+            ->selectRaw("COALESCE(NULLIF(method, ''), 'Tidak diketahui') as method, SUM(amount) as revenue")
+            ->groupBy('method')
+            ->orderBy('method')
+            ->get()
+            ->map(fn (Payment $payment): array => ['method' => $payment->method ?: 'Tidak diketahui', 'revenue' => (int) $payment->revenue])
+            ->all();
         $handovers = Handover::query()
             ->whereHas('registration', fn ($query) => $query->where('event_id', $event->id))
             ->count();
@@ -172,7 +206,14 @@ class EventController extends Controller
                 'registrationClose' => $event->registration_close->toDateString(),
                 'status' => $event->status->value,
                 'gpxPath' => $event->gpx_path,
+                'daySchedule' => $event->day_schedule,
+                'documents' => [
+                    'gpx' => isset($event->documents['gpx']),
+                    'permit' => isset($event->documents['permit']),
+                    'medical_plan' => isset($event->documents['medical_plan']),
+                ],
                 'publishedAt' => $event->published_at?->toIso8601String(),
+                'reviewNote' => $event->review_note,
                 'categories' => $event->categories->map(function (Category $category) use ($today): array {
                     $activePrice = $category->priceTiers
                         ->first(fn (PriceTier $priceTier) => $priceTier->starts_on->lte($today)
@@ -182,6 +223,7 @@ class EventController extends Controller
                         'id' => $category->id,
                         'name' => $category->name,
                         'distance' => $category->distance->code,
+                        'distanceId' => $category->distance_id,
                         'bibPrefix' => $category->bib_prefix,
                         'quota' => $category->quota,
                         'remainingQuota' => max(0, $category->quota - $category->active_registrations_count),
@@ -229,7 +271,23 @@ class EventController extends Controller
                     'pendingRegistrations' => $pendingRegistrations,
                     'revenue' => $revenue,
                     'handovers' => $handovers,
+                    'revenueByCategory' => $revenueByCategory,
+                    'revenueByMethod' => $revenueByMethod,
                 ],
+                'announcements' => EventAnnouncement::query()
+                    ->where('event_id', $event->id)
+                    ->latest()
+                    ->limit(10)
+                    ->get(['id', 'category_id', 'subject', 'recipient_count', 'created_at'])
+                    ->map(fn (EventAnnouncement $announcement): array => [
+                        'id' => $announcement->id,
+                        'category' => $announcement->category_id === null
+                            ? 'Semua peserta'
+                            : ($event->categories->firstWhere('id', $announcement->category_id)?->name ?? 'Kategori'),
+                        'subject' => $announcement->subject,
+                        'recipientCount' => $announcement->recipient_count,
+                        'createdAt' => $announcement->created_at?->toIso8601String(),
+                    ])->all(),
             ],
             'cities' => City::query()->orderBy('name')->get(['id', 'name']),
             'distances' => Distance::query()->orderBy('km')->get(['id', 'code', 'km']),
@@ -245,9 +303,28 @@ class EventController extends Controller
     {
         Gate::authorize('update', $event);
 
-        $event->update($request->validated());
+        $data = $request->validated();
+        $documents = $event->documents ?? [];
+        foreach ([
+            'gpx_file' => 'gpx',
+            'permit_file' => 'permit',
+            'medical_plan_file' => 'medical_plan',
+        ] as $field => $documentKey) {
+            $file = $request->file($field);
+            if ($file !== null) {
+                $documents[$documentKey] = $file->store('event-documents/'.$event->id);
+            }
+            unset($data[$field]);
+        }
 
-        $logAudit->handle($request->user(), 'event.updated', $event, ['changes' => $request->validated()]);
+        if ($documents !== ($event->documents ?? [])) {
+            $data['documents'] = $documents;
+            $data['gpx_path'] = $documents['gpx'] ?? null;
+        }
+
+        $event->update($data);
+
+        $logAudit->handle($request->user(), 'event.updated', $event, ['changes' => $data]);
 
         return back();
     }
@@ -258,6 +335,10 @@ class EventController extends Controller
 
         if ($event->categories()->doesntExist()) {
             return back()->withErrors(['event' => 'Tambahkan minimal satu kategori sebelum mengajukan event.']);
+        }
+
+        if (! isset($event->documents['gpx'], $event->documents['permit'], $event->documents['medical_plan'])) {
+            return back()->withErrors(['event' => 'Unggah file GPX, izin keramaian, dan rencana medis sebelum mengajukan event.']);
         }
 
         $event->update([
@@ -296,7 +377,17 @@ class EventController extends Controller
         Gate::authorize('update', $event);
         abort_unless($category->event_id === $event->id, 404);
 
-        $category->update($request->validated());
+        $data = $request->validated();
+
+        if ($event->categories()->where('name', $data['name'])->whereKeyNot($category->id)->exists()) {
+            return back()->withErrors(['name' => 'Nama kategori sudah digunakan pada event ini.']);
+        }
+
+        if ($event->categories()->where('bib_prefix', $data['bib_prefix'])->whereKeyNot($category->id)->exists()) {
+            return back()->withErrors(['bib_prefix' => 'Prefix BIB sudah digunakan pada event ini.']);
+        }
+
+        $category->update($data);
 
         return back();
     }
@@ -321,6 +412,17 @@ class EventController extends Controller
         abort_unless($category->event_id === $event->id, 404);
 
         $category->priceTiers()->create($request->validated());
+
+        return back();
+    }
+
+    public function updatePriceTier(StorePriceTierRequest $request, Event $event, Category $category, PriceTier $priceTier, LogAudit $logAudit): RedirectResponse
+    {
+        Gate::authorize('update', $event);
+        abort_unless($category->event_id === $event->id && $priceTier->category_id === $category->id, 404);
+
+        $priceTier->update($request->validated());
+        $logAudit->handle($request->user(), 'price_tier.updated', $priceTier, ['event_id' => $event->id]);
 
         return back();
     }
@@ -538,12 +640,52 @@ class EventController extends Controller
                 'rpcStartAt' => $registration->rpcSlot?->start_at?->toIso8601String(),
                 'handedOverAt' => $registration->handover?->handed_at?->toIso8601String(),
                 'receiverName' => $registration->handover?->receiver_name,
+                'proofAvailable' => $registration->handover?->proof_path !== null,
+                'itemsChecked' => $registration->handover?->items_checked ?? [],
+                'racepackStatus' => $registration->racepack_status->value,
             ])->values()->all(),
             'stats' => [
                 'total' => $registrations->count(),
                 'handedOver' => $registrations->filter(fn (Registration $registration) => $registration->handover !== null)->count(),
             ],
         ]);
+    }
+
+    public function updateRacepackStatus(
+        UpdateRacepackStatusRequest $request,
+        Event $event,
+        Registration $registration,
+        LogAudit $logAudit,
+    ): RedirectResponse {
+        Gate::authorize('update', $event);
+        abort_unless($registration->event_id === $event->id, 404);
+        abort_unless($registration->status === RegistrationStatus::Paid, 422);
+        abort_if($registration->racepack_status === RacepackStatus::Collected, 409);
+
+        $nextStatus = RacepackStatus::from($request->validated('status'));
+        $currentPosition = array_search($registration->racepack_status, RacepackStatus::cases(), true);
+        $nextPosition = array_search($nextStatus, RacepackStatus::cases(), true);
+        abort_unless($nextPosition === $currentPosition + 1, 422);
+
+        $registration->update(['racepack_status' => $nextStatus]);
+        $logAudit->handle($request->user(), 'racepack.status_updated', $registration, [
+            'event_id' => $event->id,
+            'status' => $nextStatus->value,
+        ]);
+
+        return back();
+    }
+
+    public function handoverProof(Event $event, Handover $handover): HttpResponse
+    {
+        Gate::authorize('view', $event);
+        abort_unless($handover->registration()->where('event_id', $event->id)->exists(), 404);
+        abort_if($handover->proof_path === null, 404);
+
+        $disk = Storage::disk('local');
+        abort_unless($disk->exists($handover->proof_path), 404);
+
+        return response()->download($disk->path($handover->proof_path));
     }
 
     public function sendReminders(Event $event): RedirectResponse
@@ -559,6 +701,41 @@ class EventController extends Controller
             ->send(new EventReminder($registration)));
 
         return back();
+    }
+
+    public function sendAnnouncement(StoreEventAnnouncementRequest $request, Event $event, LogAudit $logAudit): RedirectResponse
+    {
+        Gate::authorize('update', $event);
+        $data = $request->validated();
+
+        if (isset($data['category_id']) && ! $event->categories()->whereKey($data['category_id'])->exists()) {
+            abort(404);
+        }
+
+        $registrations = $event->registrations()
+            ->where('status', RegistrationStatus::Paid)
+            ->when(isset($data['category_id']), fn ($query) => $query->where('category_id', $data['category_id']))
+            ->get(['participant_email']);
+        $recipients = $registrations->pluck('participant_email')->filter()->unique()->values();
+
+        foreach ($recipients as $email) {
+            Mail::to($email)->send(new EventAnnouncementMail($event->name, $data['subject'], $data['message']));
+        }
+
+        $announcement = EventAnnouncement::query()->create([
+            'event_id' => $event->id,
+            'user_id' => $request->user()->id,
+            'category_id' => $data['category_id'] ?? null,
+            'subject' => $data['subject'],
+            'message' => $data['message'],
+            'recipient_count' => $recipients->count(),
+        ]);
+        $logAudit->handle($request->user(), 'event.announcement.sent', $announcement, [
+            'event_id' => $event->id,
+            'recipient_count' => $recipients->count(),
+        ]);
+
+        return back()->with('status', "Pengumuman dikirim ke {$recipients->count()} alamat email.");
     }
 
     public function importResults(

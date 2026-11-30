@@ -16,6 +16,7 @@ use App\Models\PriceTier;
 use App\Models\PromoCode;
 use App\Models\RacepackItem;
 use App\Models\RpcSlot;
+use App\Models\StaffAssignment;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Str;
@@ -47,6 +48,19 @@ class DemoEventSeeder extends Seeder
             ],
         );
 
+        $staffUser = User::firstOrCreate(
+            ['email' => 'staff@portal.test'],
+            [
+                'name' => 'Petugas RPC',
+                'password' => 'password',
+            ],
+        );
+
+        $staffUser->forceFill([
+            'role' => UserRole::Staff,
+            'email_verified_at' => now(),
+        ])->save();
+
         foreach ($this->events() as $data) {
             $city = City::firstOrCreate(['name' => $data['city']]);
             $event = Event::unguarded(fn () => Event::firstOrCreate(
@@ -64,6 +78,13 @@ class DemoEventSeeder extends Seeder
                     'published_at' => now(),
                 ],
             ));
+
+            StaffAssignment::firstOrCreate([
+                'event_id' => $event->id,
+                'user_id' => $staffUser->id,
+            ], [
+                'desk' => 'RPC A',
+            ]);
 
             $this->seedCategories($event, $data['categories']);
             $this->seedRacepack($event);

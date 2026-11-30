@@ -33,6 +33,11 @@ class EventController extends Controller
                 'startAt' => $event->start_at->toIso8601String(),
                 'status' => $event->status->value,
                 'publishedAt' => $event->published_at?->toIso8601String(),
+                'documents' => [
+                    'gpx' => isset($event->documents['gpx']) ? route('admin.events.documents.show', [$event, 'gpx']) : null,
+                    'permit' => isset($event->documents['permit']) ? route('admin.events.documents.show', [$event, 'permit']) : null,
+                    'medicalPlan' => isset($event->documents['medical_plan']) ? route('admin.events.documents.show', [$event, 'medical_plan']) : null,
+                ],
             ]);
 
         return Inertia::render('admin/events/index', [
@@ -48,6 +53,7 @@ class EventController extends Controller
 
         $event->update([
             'status' => $status,
+            'review_note' => $request->validated('review_note'),
             'published_at' => $status === EventStatus::Published
                 ? ($event->published_at ?? now())
                 : $event->published_at,

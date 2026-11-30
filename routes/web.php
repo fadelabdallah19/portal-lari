@@ -4,10 +4,14 @@ use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\EventController as AdminEventController;
 use App\Http\Controllers\Admin\MasterDataController;
 use App\Http\Controllers\Admin\OrganizerController as AdminOrganizerController;
+use App\Http\Controllers\Admin\OrganizerDocumentController;
+use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Eo\EventController as EoEventController;
+use App\Http\Controllers\Eo\EventDocumentController;
 use App\Http\Controllers\EventController;
+use App\Http\Controllers\OrganizerApplicationController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\RpcController;
 use App\Http\Controllers\Teams\TeamInvitationController;
@@ -19,6 +23,7 @@ Route::inertia('/', 'welcome')->name('home');
 
 Route::get('/events', [EventController::class, 'index'])->name('events.index');
 Route::get('/events/{event:slug}', [EventController::class, 'show'])->name('events.show');
+Route::get('/events/{event:slug}/route-file', [EventController::class, 'routeFile'])->name('events.route-file');
 
 Route::post('payments/webhook', [PaymentController::class, 'webhook'])->name('payments.webhook');
 
@@ -32,8 +37,12 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('me/tickets', [TicketController::class, 'index'])->name('tickets.index');
     Route::get('me/tickets/{registration}', [TicketController::class, 'show'])->name('tickets.show');
     Route::get('me/tickets/{registration}/pdf', [TicketController::class, 'pdf'])->name('tickets.pdf');
+    Route::get('me/tickets/{registration}/calendar', [TicketController::class, 'calendar'])->name('tickets.calendar');
     Route::post('me/tickets/{registration}/proxy', [TicketController::class, 'proxy'])->name('tickets.proxy');
     Route::get('me/tickets/{registration}/proxy-letter', [TicketController::class, 'proxyLetter'])->name('tickets.proxy-letter');
+
+    Route::get('organizer/apply', [OrganizerApplicationController::class, 'create'])->name('organizer.apply');
+    Route::post('organizer/apply', [OrganizerApplicationController::class, 'store'])->name('organizer.apply.store');
 });
 
 Route::middleware(['auth', 'verified', 'role:staff,admin'])->group(function () {
@@ -50,12 +59,14 @@ Route::middleware(['auth', 'verified', 'role:organizer,admin'])
         Route::get('events', [EoEventController::class, 'index'])->name('events.index');
         Route::post('events', [EoEventController::class, 'store'])->name('events.store');
         Route::get('events/{event}', [EoEventController::class, 'show'])->name('events.show');
+        Route::get('events/{event}/documents/{document}', [EventDocumentController::class, 'show'])->name('events.documents.show');
         Route::patch('events/{event}', [EoEventController::class, 'update'])->name('events.update');
         Route::post('events/{event}/submit', [EoEventController::class, 'submit'])->name('events.submit');
         Route::post('events/{event}/categories', [EoEventController::class, 'storeCategory'])->name('categories.store');
         Route::patch('events/{event}/categories/{category}', [EoEventController::class, 'updateCategory'])->name('categories.update');
         Route::delete('events/{event}/categories/{category}', [EoEventController::class, 'destroyCategory'])->name('categories.destroy');
         Route::post('events/{event}/categories/{category}/price-tiers', [EoEventController::class, 'storePriceTier'])->name('price-tiers.store');
+        Route::patch('events/{event}/categories/{category}/price-tiers/{priceTier}', [EoEventController::class, 'updatePriceTier'])->name('price-tiers.update');
         Route::delete('events/{event}/categories/{category}/price-tiers/{priceTier}', [EoEventController::class, 'destroyPriceTier'])->name('price-tiers.destroy');
         Route::post('events/{event}/categories/{category}/racepack-items', [EoEventController::class, 'storeRacepackItem'])->name('racepack-items.store');
         Route::delete('events/{event}/categories/{category}/racepack-items/{racepackItem}', [EoEventController::class, 'destroyRacepackItem'])->name('racepack-items.destroy');
@@ -68,7 +79,10 @@ Route::middleware(['auth', 'verified', 'role:organizer,admin'])
         Route::patch('events/{event}/jersey-stocks', [EoEventController::class, 'updateJerseyStock'])->name('jersey-stocks.update');
         Route::get('events/{event}/participants.csv', [EoEventController::class, 'exportParticipants'])->name('participants.export');
         Route::get('events/{event}/racepack', [EoEventController::class, 'racepack'])->name('racepack');
+        Route::patch('events/{event}/registrations/{registration}/racepack-status', [EoEventController::class, 'updateRacepackStatus'])->name('racepack-status.update');
         Route::post('events/{event}/reminders', [EoEventController::class, 'sendReminders'])->name('reminders');
+        Route::post('events/{event}/announcements', [EoEventController::class, 'sendAnnouncement'])->name('announcements.store');
+        Route::get('events/{event}/handovers/{handover}/proof', [EoEventController::class, 'handoverProof'])->name('handovers.proof');
         Route::post('events/{event}/results', [EoEventController::class, 'importResults'])->name('results.import');
     });
 
@@ -79,7 +93,11 @@ Route::middleware(['auth', 'verified', 'role:admin'])
         Route::get('/', AdminDashboardController::class)->name('dashboard');
         Route::get('organizers', [AdminOrganizerController::class, 'index'])->name('organizers.index');
         Route::patch('organizers/{organizer}', [AdminOrganizerController::class, 'update'])->name('organizers.update');
+        Route::get('organizers/{organizer}/documents/{document}', [OrganizerDocumentController::class, 'show'])->whereNumber('document')->name('organizers.documents.show');
+        Route::get('users', [AdminUserController::class, 'index'])->name('users.index');
+        Route::patch('users/{user}', [AdminUserController::class, 'update'])->name('users.update');
         Route::get('events', [AdminEventController::class, 'index'])->name('events.index');
+        Route::get('events/{event}/documents/{document}', [EventDocumentController::class, 'show'])->name('events.documents.show');
         Route::patch('events/{event}', [AdminEventController::class, 'update'])->name('events.update');
         Route::get('master-data', [MasterDataController::class, 'index'])->name('master-data.index');
         Route::post('master-data/cities', [MasterDataController::class, 'storeCity'])->name('master-data.cities.store');

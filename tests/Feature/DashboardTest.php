@@ -1,6 +1,10 @@
 <?php
 
 use App\Enums\TeamRole;
+use App\Models\Category;
+use App\Models\Event;
+use App\Models\Order;
+use App\Models\Registration;
 use App\Models\Team;
 use App\Models\TeamInvitation;
 use App\Models\User;
@@ -23,6 +27,40 @@ test('authenticated users can visit the dashboard', function () {
         ->get(route('dashboard'));
 
     $response->assertOk();
+});
+
+test('dashboard includes portal stats, tickets, orders, and recommendations', function () {
+    $user = User::factory()->create();
+    $event = Event::factory()->create([
+        'start_at' => now()->addWeek(),
+        'registration_close' => now()->addDays(5)->toDateString(),
+    ]);
+    $category = Category::factory()->for($event)->create();
+    Registration::factory()
+        ->for($user)
+        ->for($event)
+        ->for($category)
+        ->paid()
+        ->create(['bib' => 'RUN-0001']);
+    $order = Order::factory()->for($user)->create();
+
+    $response = $this
+        ->actingAs($user)
+        ->get(route('dashboard', $user->currentTeam->slug));
+
+    $response->assertOk();
+    $response->assertInertia(fn (Assert $page) => $page
+        ->component('dashboard')
+        ->where('stats.paidTickets', 1)
+        ->where('stats.upcomingTickets', 1)
+        ->where('stats.pendingOrders', 1)
+        ->has('upcomingTickets', 1)
+        ->where('upcomingTickets.0.bib', 'RUN-0001')
+        ->has('pendingOrders', 1)
+        ->where('pendingOrders.0.code', $order->code)
+        ->has('recommendedEvents', 1)
+        ->where('recommendedEvents.0.slug', $event->slug),
+    );
 });
 
 test('dashboard includes pending invitations for the authenticated user', function () {

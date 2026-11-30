@@ -37,7 +37,9 @@ class HandlePaymentWebhook
             'paid_at' => ['nullable', 'date'],
         ])->validate();
 
-        $payment = DB::transaction(function () use ($data): Payment {
+        $shouldNotify = false;
+
+        $payment = DB::transaction(function () use ($data, &$shouldNotify): Payment {
             $order = Order::query()
                 ->where('code', $data['order_code'])
                 ->lockForUpdate()
@@ -49,6 +51,7 @@ class HandlePaymentWebhook
                 ]);
             }
 
+            $status = PaymentStatus::from($data['status'] ?? PaymentStatus::Paid->value);
             $existingPayment = Payment::query()
                 ->where('gateway_ref', $data['gateway_ref'])
                 ->first();
@@ -60,21 +63,31 @@ class HandlePaymentWebhook
                     ]);
                 }
 
+                if ($existingPayment->status === PaymentStatus::Paid || $status !== PaymentStatus::Paid) {
+                    return $existingPayment;
+                }
+
+                $this->ensureAmountMatches($order, (int) $data['amount']);
+                $this->ensureOrderIsPayable($order);
+
+                $existingPayment->update([
+                    'method' => $data['method'] ?? $existingPayment->method,
+                    'amount' => $data['amount'],
+                    'status' => $status,
+                    'payload' => $data,
+                    'paid_at' => $data['paid_at'] ?? now(),
+                ]);
+
+                $this->markOrderPaid($order);
+                $shouldNotify = true;
+
                 return $existingPayment;
             }
 
-            if ((int) $data['amount'] !== $order->total) {
-                throw ValidationException::withMessages([
-                    'amount' => 'Nominal pembayaran tidak sesuai dengan total order.',
-                ]);
-            }
+            $this->ensureAmountMatches($order, (int) $data['amount']);
 
-            $status = PaymentStatus::from($data['status'] ?? PaymentStatus::Paid->value);
-
-            if ($status === PaymentStatus::Paid && in_array($order->status, [OrderStatus::Expired, OrderStatus::Cancelled], true)) {
-                throw ValidationException::withMessages([
-                    'order_code' => 'Order sudah tidak aktif dan tidak dapat dibayar.',
-                ]);
+            if ($status === PaymentStatus::Paid) {
+                $this->ensureOrderIsPayable($order);
             }
 
             $payment = Payment::query()->create([
@@ -93,27 +106,15 @@ class HandlePaymentWebhook
                 return $payment;
             }
 
-            $order->update(['status' => OrderStatus::Paid]);
-
-            $registrations = $order->registrations()
-                ->orderBy('category_id')
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get();
-
-            foreach ($registrations as $registration) {
-                $registration->update([
-                    'status' => RegistrationStatus::Paid,
-                    'bib' => $registration->bib ?? $this->generateBib->handle($registration),
-                ]);
-            }
+            $this->markOrderPaid($order);
+            $shouldNotify = true;
 
             return $payment;
         });
 
         $payment->load('order.registrations.event');
 
-        if ($payment->status === PaymentStatus::Paid) {
+        if ($payment->status === PaymentStatus::Paid && $shouldNotify) {
             $this->logAudit->handle(
                 $payment->order->user,
                 'payment.paid',
@@ -121,13 +122,50 @@ class HandlePaymentWebhook
                 ['order_id' => $payment->order_id, 'gateway_ref' => $payment->gateway_ref],
             );
 
-            if ($payment->wasRecentlyCreated) {
-                $payment->order->registrations
-                    ->each(fn (Registration $registration) => Mail::to($registration->participant_email)
-                        ->send(new RegistrationPaid($registration)));
-            }
+            $payment->order->registrations
+                ->each(fn (Registration $registration) => Mail::to($registration->participant_email)
+                    ->send(new RegistrationPaid($registration)));
         }
 
         return $payment;
+    }
+
+    private function ensureAmountMatches(Order $order, int $amount): void
+    {
+        if ($amount !== $order->total) {
+            throw ValidationException::withMessages([
+                'amount' => 'Nominal pembayaran tidak sesuai dengan total order.',
+            ]);
+        }
+    }
+
+    private function ensureOrderIsPayable(Order $order): void
+    {
+        if (
+            in_array($order->status, [OrderStatus::Expired, OrderStatus::Cancelled], true)
+            || ($order->expires_at !== null && $order->expires_at->isPast())
+        ) {
+            throw ValidationException::withMessages([
+                'order_code' => 'Order sudah tidak aktif atau kedaluwarsa dan tidak dapat dibayar.',
+            ]);
+        }
+    }
+
+    private function markOrderPaid(Order $order): void
+    {
+        $order->update(['status' => OrderStatus::Paid]);
+
+        $registrations = $order->registrations()
+            ->orderBy('category_id')
+            ->orderBy('id')
+            ->lockForUpdate()
+            ->get();
+
+        foreach ($registrations as $registration) {
+            $registration->update([
+                'status' => RegistrationStatus::Paid,
+                'bib' => $registration->bib ?? $this->generateBib->handle($registration),
+            ]);
+        }
     }
 }

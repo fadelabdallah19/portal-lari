@@ -1,5 +1,5 @@
 import { Head, Link, router } from '@inertiajs/react';
-import { Check, RotateCcw, X } from 'lucide-react';
+import { Check, ExternalLink, RotateCcw, X } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -94,6 +94,27 @@ export default function AdminOrganizers({ organizers }: Props) {
                                         <p className="rounded-md border bg-muted/30 p-3 text-sm text-muted-foreground">
                                             Catatan: {organizer.reviewNote}
                                         </p>
+                                    )}
+                                    {organizer.documents.length > 0 && (
+                                        <div className="space-y-1 text-sm">
+                                            <p className="font-medium">
+                                                Dokumen pendukung
+                                            </p>
+                                            {organizer.documents.map(
+                                                (document) => (
+                                                    <a
+                                                        key={`${document.label}-${document.url}`}
+                                                        href={document.url}
+                                                        target="_blank"
+                                                        rel="noreferrer"
+                                                        className="flex items-center gap-1.5 text-primary underline-offset-4 hover:underline"
+                                                    >
+                                                        <ExternalLink className="size-3.5" />
+                                                        {document.label}
+                                                    </a>
+                                                ),
+                                            )}
+                                        </div>
                                     )}
                                     <div className="flex flex-wrap gap-2">
                                         <Button

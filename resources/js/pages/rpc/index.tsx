@@ -1,12 +1,13 @@
 import { Head } from '@inertiajs/react';
 import {
+    Camera,
     CheckCircle2,
     RefreshCw,
     ScanLine,
     ShieldAlert,
     WifiOff,
 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -37,7 +38,16 @@ type OfflineItem = {
     receiver_name: string;
     handed_at: string;
     client_uuid: string;
+    items_checked: string[];
 };
+
+type DetectedBarcode = { rawValue: string };
+type BarcodeDetectorInstance = {
+    detect(video: HTMLVideoElement): Promise<DetectedBarcode[]>;
+};
+type BarcodeDetectorConstructor = new (options: {
+    formats: string[];
+}) => BarcodeDetectorInstance;
 
 const offlineKey = 'portal-lari-rpc-offline';
 
@@ -47,6 +57,10 @@ export default function RpcIndex({ events }: Props) {
     const [receiverType, setReceiverType] = useState<'self' | 'proxy'>('self');
     const [receiverName, setReceiverName] = useState('');
     const [qrPayload, setQrPayload] = useState('');
+    const [lookup, setLookup] = useState('');
+    const [proofFile, setProofFile] = useState<File | null>(null);
+    const [checkedItems, setCheckedItems] = useState<string[]>([]);
+    const [cameraActive, setCameraActive] = useState(false);
     const [result, setResult] = useState<RpcScanResult | null>(null);
     const [message, setMessage] = useState<string | null>(null);
     const [processing, setProcessing] = useState(false);
@@ -63,11 +77,138 @@ export default function RpcIndex({ events }: Props) {
             return [];
         }
     });
+    const videoRef = useRef<HTMLVideoElement>(null);
+    const scanWithPayloadRef = useRef<(payload: string) => Promise<void>>(
+        async () => {},
+    );
+
+    useEffect(() => {
+        if (!cameraActive) {
+            return;
+        }
+
+        let cancelled = false;
+        let animationFrame = 0;
+        let stream: MediaStream | null = null;
+
+        async function startScanner(): Promise<void> {
+            const BarcodeDetector = (
+                window as Window & {
+                    BarcodeDetector?: BarcodeDetectorConstructor;
+                }
+            ).BarcodeDetector;
+
+            if (!BarcodeDetector || !navigator.mediaDevices?.getUserMedia) {
+                setMessage(
+                    'Browser ini belum mendukung scan kamera. Gunakan scanner USB atau pencarian manual.',
+                );
+                setCameraActive(false);
+
+                return;
+            }
+
+            try {
+                stream = await navigator.mediaDevices.getUserMedia({
+                    video: { facingMode: { ideal: 'environment' } },
+                });
+
+                if (cancelled || videoRef.current === null) {
+                    stream.getTracks().forEach((track) => track.stop());
+
+                    return;
+                }
+
+                videoRef.current.srcObject = stream;
+                await videoRef.current.play();
+                const detector = new BarcodeDetector({ formats: ['qr_code'] });
+
+                const detectFrame = async (): Promise<void> => {
+                    if (cancelled || videoRef.current === null) {
+                        return;
+                    }
+
+                    try {
+                        const detections = await detector.detect(
+                            videoRef.current,
+                        );
+                        const payload = detections[0]?.rawValue;
+
+                        if (payload) {
+                            setCameraActive(false);
+                            setQrPayload(payload);
+                            setLookup('');
+                            await scanWithPayloadRef.current(payload);
+
+                            return;
+                        }
+                    } catch {
+                        setMessage(
+                            'QR belum terbaca. Arahkan kamera ke kode dengan pencahayaan cukup.',
+                        );
+                    }
+
+                    animationFrame = window.requestAnimationFrame(() => {
+                        void detectFrame();
+                    });
+                };
+
+                void detectFrame();
+            } catch {
+                setMessage(
+                    'Kamera tidak dapat dibuka. Periksa izin kamera pada browser.',
+                );
+                setCameraActive(false);
+            }
+        }
+
+        void startScanner();
+
+        return () => {
+            cancelled = true;
+            window.cancelAnimationFrame(animationFrame);
+            stream?.getTracks().forEach((track) => track.stop());
+
+            if (videoRef.current) {
+                videoRef.current.srcObject = null;
+            }
+        };
+    }, [cameraActive]);
 
     const selectedEvent = useMemo(
         () => events.find((event) => event.id === Number(eventId)),
         [eventId, events],
     );
+
+    const scanWithPayload = useCallback(
+        async (payload: string) => {
+            setProcessing(true);
+            setMessage(null);
+
+            try {
+                const response = await fetchJson(scanRoute.url(), {
+                    event_id: Number(eventId),
+                    qr_payload: payload,
+                    desk,
+                });
+                const scanResult = response as RpcScanResult;
+                setResult(scanResult);
+                setQrPayload(scanResult.qrPayload ?? payload);
+                setCheckedItems([]);
+                setProofFile(null);
+            } catch (error) {
+                setResult(null);
+                setMessage(
+                    error instanceof Error
+                        ? error.message
+                        : 'Gagal memindai QR.',
+                );
+            } finally {
+                setProcessing(false);
+            }
+        },
+        [desk],
+    );
+    scanWithPayloadRef.current = scanWithPayload;
 
     async function scan() {
         setProcessing(true);
@@ -76,14 +217,22 @@ export default function RpcIndex({ events }: Props) {
         try {
             const response = await fetchJson(scanRoute.url(), {
                 event_id: Number(eventId),
-                qr_payload: qrPayload,
+                qr_payload: qrPayload || undefined,
+                lookup: qrPayload ? undefined : lookup,
                 desk,
             });
-            setResult(response as RpcScanResult);
+            const scanResult = response as RpcScanResult;
+            setResult(scanResult);
+            setQrPayload(scanResult.qrPayload ?? qrPayload);
+            setLookup('');
+            setCheckedItems([]);
+            setProofFile(null);
         } catch (error) {
             setResult(null);
             setMessage(
-                error instanceof Error ? error.message : 'Gagal memindai QR.',
+                error instanceof Error
+                    ? error.message
+                    : 'Gagal memeriksa peserta.',
             );
         } finally {
             setProcessing(false);
@@ -110,14 +259,34 @@ export default function RpcIndex({ events }: Props) {
                     : receiverName,
             handed_at: new Date().toISOString(),
             client_uuid: crypto.randomUUID(),
+            items_checked: checkedItems,
         };
 
         try {
-            const response = await fetchJson(handoverRoute.url(), payload);
+            const formData = new FormData();
+            Object.entries(payload).forEach(([key, value]) => {
+                if (Array.isArray(value)) {
+                    value.forEach((item) => formData.append(`${key}[]`, item));
+                } else {
+                    formData.append(key, String(value));
+                }
+            });
+            if (proofFile) {
+                formData.append('proof', proofFile);
+            }
+            const response = await fetchForm(handoverRoute.url(), formData);
             setResult(response as RpcScanResult);
             setQrPayload('');
+            setProofFile(null);
         } catch (error) {
             if (error instanceof TypeError) {
+                if (receiverType === 'proxy') {
+                    setMessage(
+                        'Serah terima perwakilan memerlukan koneksi agar bukti foto dapat diunggah.',
+                    );
+
+                    return;
+                }
                 const queued = [...offlineItems, payload as OfflineItem];
                 setOfflineItems(queued);
                 window.localStorage.setItem(offlineKey, JSON.stringify(queued));
@@ -148,10 +317,38 @@ export default function RpcIndex({ events }: Props) {
             const response = await fetchJson(syncRoute.url(), {
                 items: offlineItems,
             });
-            setOfflineItems([]);
-            window.localStorage.removeItem(offlineKey);
+            const results = (
+                response as {
+                    results: Array<{
+                        index: number;
+                        status: string;
+                        message?: string;
+                    }>;
+                }
+            ).results;
+            const resolvedIndexes = new Set(
+                results
+                    .filter((item) =>
+                        ['handed_over', 'already_synced'].includes(item.status),
+                    )
+                    .map((item) => item.index),
+            );
+            const remainingItems = offlineItems.filter(
+                (_, index) => !resolvedIndexes.has(index),
+            );
+            setOfflineItems(remainingItems);
+            if (remainingItems.length === 0) {
+                window.localStorage.removeItem(offlineKey);
+            } else {
+                window.localStorage.setItem(
+                    offlineKey,
+                    JSON.stringify(remainingItems),
+                );
+            }
             setMessage(
-                `Sinkronisasi selesai: ${(response as { results: unknown[] }).results.length} item diproses.`,
+                remainingItems.length === 0
+                    ? `Sinkronisasi selesai: ${resolvedIndexes.size} item tersimpan.`
+                    : `${resolvedIndexes.size} item tersimpan. ${remainingItems.length} konflik/gagal tetap di antrean untuk ditinjau.`,
             );
         } catch (error) {
             setMessage(
@@ -197,8 +394,8 @@ export default function RpcIndex({ events }: Props) {
                                 Pemindaian
                             </CardTitle>
                             <CardDescription>
-                                Gunakan scanner QR USB atau tempel payload QR
-                                manual.
+                                Gunakan kamera, scanner QR USB, atau cari
+                                peserta dengan BIB/nama.
                             </CardDescription>
                         </CardHeader>
                         <CardContent className="space-y-4">
@@ -239,6 +436,45 @@ export default function RpcIndex({ events }: Props) {
                                 />
                             </div>
 
+                            <div className="grid gap-2">
+                                <Label htmlFor="participant_lookup">
+                                    Cari BIB atau nama
+                                </Label>
+                                <Input
+                                    id="participant_lookup"
+                                    value={lookup}
+                                    onChange={(event) =>
+                                        setLookup(event.target.value)
+                                    }
+                                    placeholder="Contoh: 5-001 atau nama peserta"
+                                />
+                            </div>
+
+                            <div className="space-y-2">
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() =>
+                                        setCameraActive((active) => !active)
+                                    }
+                                    disabled={processing}
+                                >
+                                    <Camera />
+                                    {cameraActive
+                                        ? 'Tutup kamera'
+                                        : 'Scan dengan kamera'}
+                                </Button>
+                                {cameraActive && (
+                                    <video
+                                        ref={videoRef}
+                                        autoPlay
+                                        muted
+                                        playsInline
+                                        className="w-full rounded-lg border"
+                                    />
+                                )}
+                            </div>
+
                             <div className="grid gap-4 sm:grid-cols-2">
                                 <div className="grid gap-2">
                                     <Label htmlFor="desk">Meja</Label>
@@ -277,24 +513,47 @@ export default function RpcIndex({ events }: Props) {
                             </div>
 
                             {receiverType === 'proxy' && (
-                                <div className="grid gap-2">
-                                    <Label htmlFor="receiver_name">
-                                        Nama perwakilan
-                                    </Label>
-                                    <Input
-                                        id="receiver_name"
-                                        value={receiverName}
-                                        onChange={(event) =>
-                                            setReceiverName(event.target.value)
-                                        }
-                                        placeholder="Sesuai identitas"
-                                    />
+                                <div className="grid gap-3">
+                                    <div className="grid gap-2">
+                                        <Label htmlFor="receiver_name">
+                                            Nama perwakilan
+                                        </Label>
+                                        <Input
+                                            id="receiver_name"
+                                            value={receiverName}
+                                            onChange={(event) =>
+                                                setReceiverName(
+                                                    event.target.value,
+                                                )
+                                            }
+                                            placeholder="Sesuai identitas"
+                                        />
+                                    </div>
+                                    <div className="grid gap-2">
+                                        <Label htmlFor="proof">
+                                            Foto surat kuasa/identitas
+                                        </Label>
+                                        <Input
+                                            id="proof"
+                                            type="file"
+                                            accept="image/jpeg,image/png,image/webp"
+                                            onChange={(event) =>
+                                                setProofFile(
+                                                    event.target.files?.[0] ??
+                                                        null,
+                                                )
+                                            }
+                                        />
+                                    </div>
                                 </div>
                             )}
 
                             <Button
                                 onClick={scan}
-                                disabled={processing || qrPayload === ''}
+                                disabled={
+                                    processing ||
+                                    (qrPayload === '' && lookup.trim() === '')
+                                }
                                 className="w-full"
                             >
                                 <ScanLine />
@@ -357,11 +616,18 @@ export default function RpcIndex({ events }: Props) {
                                         </p>
                                     </div>
 
-                                    {result.status === 'already_handed_over' ? (
+                                    {[
+                                        'already_handed_over',
+                                        'handed_over',
+                                        'already_synced',
+                                    ].includes(result.status) ? (
                                         <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
                                             <p className="flex items-center gap-2 font-medium">
                                                 <WifiOff className="size-4" />
-                                                Sudah pernah diambil
+                                                {result.status ===
+                                                'already_handed_over'
+                                                    ? 'Sudah pernah diambil'
+                                                    : 'Serah terima tercatat'}
                                             </p>
                                             {result.handover && (
                                                 <p className="mt-1">
@@ -378,14 +644,74 @@ export default function RpcIndex({ events }: Props) {
                                             )}
                                         </div>
                                     ) : (
-                                        <Button
-                                            onClick={submitHandover}
-                                            disabled={processing}
-                                            className="w-full"
-                                        >
-                                            <CheckCircle2 />
-                                            Catat serah terima
-                                        </Button>
+                                        <div className="space-y-3">
+                                            {(result.registration?.racepackItems
+                                                ?.length ?? 0) > 0 && (
+                                                <div className="space-y-2 rounded-lg border p-3">
+                                                    <p className="text-sm font-medium">
+                                                        Checklist item
+                                                    </p>
+                                                    {result.registration?.racepackItems?.map(
+                                                        (item) => (
+                                                            <label
+                                                                key={item}
+                                                                className="flex min-h-11 items-center gap-3 text-sm"
+                                                            >
+                                                                <input
+                                                                    type="checkbox"
+                                                                    checked={checkedItems.includes(
+                                                                        item,
+                                                                    )}
+                                                                    onChange={(
+                                                                        event,
+                                                                    ) =>
+                                                                        setCheckedItems(
+                                                                            (
+                                                                                current,
+                                                                            ) =>
+                                                                                event
+                                                                                    .target
+                                                                                    .checked
+                                                                                    ? [
+                                                                                          ...current,
+                                                                                          item,
+                                                                                      ]
+                                                                                    : current.filter(
+                                                                                          (
+                                                                                              value,
+                                                                                          ) =>
+                                                                                              value !==
+                                                                                              item,
+                                                                                      ),
+                                                                        )
+                                                                    }
+                                                                    className="size-4 accent-primary"
+                                                                />
+                                                                {item}
+                                                            </label>
+                                                        ),
+                                                    )}
+                                                </div>
+                                            )}
+                                            <Button
+                                                onClick={submitHandover}
+                                                disabled={
+                                                    processing ||
+                                                    checkedItems.length !==
+                                                        (result.registration
+                                                            ?.racepackItems
+                                                            .length ?? 0) ||
+                                                    (receiverType === 'proxy' &&
+                                                        (receiverName.trim() ===
+                                                            '' ||
+                                                            proofFile === null))
+                                                }
+                                                className="w-full"
+                                            >
+                                                <CheckCircle2 />
+                                                Catat serah terima
+                                            </Button>
+                                        </div>
                                     )}
                                 </div>
                             )}
@@ -412,6 +738,34 @@ async function fetchJson(
         body: JSON.stringify(payload),
     });
 
+    const data = (await response.json()) as {
+        message?: string;
+        errors?: Record<string, string[]>;
+    };
+
+    if (!response.ok) {
+        const validationMessage = data.errors
+            ? Object.values(data.errors).flat()[0]
+            : undefined;
+
+        throw new Error(
+            validationMessage ?? data.message ?? 'Permintaan gagal.',
+        );
+    }
+
+    return data;
+}
+
+async function fetchForm(url: string, payload: FormData): Promise<unknown> {
+    const response = await fetch(url, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+            Accept: 'application/json',
+            'X-XSRF-TOKEN': csrfToken(),
+        },
+        body: payload,
+    });
     const data = (await response.json()) as {
         message?: string;
         errors?: Record<string, string[]>;

@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\Audit\LogAudit;
 use App\Actions\Tickets\TicketQrPayload;
+use App\Enums\RacepackStatus;
 use App\Enums\RegistrationStatus;
 use App\Enums\UserRole;
 use App\Http\Requests\RpcHandoverRequest;
@@ -19,6 +20,7 @@ use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -50,12 +52,17 @@ class RpcController extends Controller
         $event = Event::query()->findOrFail((int) $request->validated('event_id'));
         $this->ensureAssigned($request->user(), $event);
 
-        $registration = $ticketQrPayload->verify($request->validated('qr_payload'), $event);
+        $qrPayload = $request->validated('qr_payload');
+        $registration = filled($qrPayload)
+            ? $ticketQrPayload->verify($qrPayload, $event)
+            : $this->findRegistrationByLookup($event, $request->validated('lookup'));
 
         if ($registration === null) {
             return response()->json([
                 'status' => 'invalid',
-                'message' => 'QR tidak valid untuk event ini.',
+                'message' => filled($request->validated('lookup'))
+                    ? 'Peserta tidak ditemukan atau hasil pencarian lebih dari satu.'
+                    : 'QR tidak valid untuk event ini.',
             ], 422);
         }
 
@@ -73,6 +80,7 @@ class RpcController extends Controller
             'status' => $handover === null ? 'ready' : 'already_handed_over',
             'registration' => $this->registrationPayload($registration),
             'handover' => $handover === null ? null : $this->handoverPayload($handover),
+            'qrPayload' => $ticketQrPayload->handle($registration),
         ]);
     }
 
@@ -158,42 +166,81 @@ class RpcController extends Controller
         }
 
         if ($existing !== null) {
+            $wasAlreadySynced = $syncedOffline
+                && $existing->registration_id === $registration->id
+                && filled($data['client_uuid'] ?? null)
+                && $existing->client_uuid === $data['client_uuid'];
+
             return [
                 'body' => [
-                    'status' => 'already_handed_over',
-                    'message' => 'Race pack sudah pernah diambil.',
-                    'registration' => $this->registrationPayload($registration),
+                    'status' => $wasAlreadySynced ? 'already_synced' : 'already_handed_over',
+                    'message' => $wasAlreadySynced ? 'Serah terima ini sudah tersinkron.' : 'Race pack sudah pernah diambil.',
+                    'registration' => $this->registrationPayload($existing->registration),
                     'handover' => $this->handoverPayload($existing),
                 ],
-                'status_code' => 409,
+                'status_code' => $wasAlreadySynced ? 200 : 409,
             ];
         }
 
-        $proofPath = $proof?->store('handover-proofs', 'public');
+        $allowedItems = $registration->category->racepackItems()->pluck('name')->all();
+        $checkedItems = array_values(array_unique($data['items_checked'] ?? []));
+
+        if (array_diff($allowedItems, $checkedItems) !== [] || array_diff($checkedItems, $allowedItems) !== []) {
+            return [
+                'body' => ['status' => 'invalid', 'message' => 'Periksa semua item race pack sebelum konfirmasi.'],
+                'status_code' => 422,
+            ];
+        }
+
+        $proofPath = $proof?->store('handover-proofs');
+        $proofPath = is_string($proofPath) ? $proofPath : null;
 
         try {
-            $handover = DB::transaction(fn (): Handover => Handover::query()->create([
-                'client_uuid' => $data['client_uuid'] ?? null,
-                'registration_id' => $registration->id,
-                'staff_id' => $staff->id,
-                'desk' => $data['desk'],
-                'receiver_type' => $data['receiver_type'],
-                'receiver_name' => $data['receiver_name'],
-                'proof_path' => $proofPath,
-                'handed_at' => Carbon::parse($data['handed_at'] ?? now()),
-                'synced_offline' => $syncedOffline,
-            ]));
-        } catch (QueryException) {
-            $handover = Handover::query()->where('registration_id', $registration->id)->firstOrFail();
+            $handover = DB::transaction(function () use ($registration, $staff, $data, $proofPath, $checkedItems, $syncedOffline): Handover {
+                $handover = Handover::query()->create([
+                    'client_uuid' => $data['client_uuid'] ?? null,
+                    'registration_id' => $registration->id,
+                    'staff_id' => $staff->id,
+                    'desk' => $data['desk'],
+                    'receiver_type' => $data['receiver_type'],
+                    'receiver_name' => $data['receiver_name'],
+                    'proof_path' => $proofPath,
+                    'items_checked' => $checkedItems,
+                    'handed_at' => Carbon::parse($data['handed_at'] ?? now()),
+                    'synced_offline' => $syncedOffline,
+                ]);
+                $registration->update(['racepack_status' => RacepackStatus::Collected]);
+
+                return $handover;
+            });
+        } catch (QueryException $exception) {
+            if ($proofPath !== null) {
+                Storage::disk('local')->delete($proofPath);
+            }
+
+            $handover = Handover::query()
+                ->where('registration_id', $registration->id)
+                ->when(filled($data['client_uuid'] ?? null), fn ($query) => $query
+                    ->orWhere('client_uuid', $data['client_uuid']))
+                ->first();
+
+            if ($handover === null) {
+                throw $exception;
+            }
+
+            $wasAlreadySynced = $syncedOffline
+                && $handover->registration_id === $registration->id
+                && filled($data['client_uuid'] ?? null)
+                && $handover->client_uuid === $data['client_uuid'];
 
             return [
                 'body' => [
-                    'status' => 'already_handed_over',
-                    'message' => 'Race pack sudah pernah diambil.',
-                    'registration' => $this->registrationPayload($registration),
+                    'status' => $wasAlreadySynced ? 'already_synced' : 'already_handed_over',
+                    'message' => $wasAlreadySynced ? 'Serah terima ini sudah tersinkron.' : 'Race pack sudah pernah diambil.',
+                    'registration' => $this->registrationPayload($handover->registration),
                     'handover' => $this->handoverPayload($handover),
                 ],
-                'status_code' => 409,
+                'status_code' => $wasAlreadySynced ? 200 : 409,
             ];
         }
 
@@ -220,6 +267,24 @@ class RpcController extends Controller
         abort_unless($this->isAssigned($user, $event), 403);
     }
 
+    private function findRegistrationByLookup(Event $event, ?string $lookup): ?Registration
+    {
+        if (blank($lookup)) {
+            return null;
+        }
+
+        $matches = $event->registrations()
+            ->where('status', RegistrationStatus::Paid)
+            ->where(function ($query) use ($lookup): void {
+                $query->where('bib', $lookup)
+                    ->orWhere('participant_name', 'like', '%'.$lookup.'%');
+            })
+            ->limit(2)
+            ->get();
+
+        return $matches->count() === 1 ? $matches->first() : null;
+    }
+
     private function isAssigned(User $user, Event $event): bool
     {
         return $user->role === UserRole::Admin
@@ -231,7 +296,7 @@ class RpcController extends Controller
      */
     private function registrationPayload(Registration $registration): array
     {
-        $registration->loadMissing(['event', 'category']);
+        $registration->loadMissing(['event', 'category.racepackItems']);
 
         return [
             'id' => $registration->id,
@@ -240,6 +305,7 @@ class RpcController extends Controller
             'category' => $registration->category->name,
             'event' => $registration->event->name,
             'status' => $registration->status->value,
+            'racepackItems' => $registration->category->racepackItems->pluck('name')->values()->all(),
         ];
     }
 

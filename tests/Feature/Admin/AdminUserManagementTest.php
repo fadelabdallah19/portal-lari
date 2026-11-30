@@ -1,0 +1,91 @@
+<?php
+
+use App\Enums\UserRole;
+use App\Models\User;
+use Inertia\Testing\AssertableInertia as Assert;
+
+function makeAdminUser(): User
+{
+    $admin = User::factory()->create();
+    $admin->forceFill(['role' => UserRole::Admin])->save();
+
+    return $admin;
+}
+
+it('lists and searches portal users', function () {
+    $admin = makeAdminUser();
+    User::factory()->create([
+        'name' => 'Budi Runner',
+        'email' => 'budi@example.test',
+    ]);
+
+    $this->actingAs($admin)
+        ->get(route('admin.users.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/users/index')
+            ->has('users.data', 2));
+
+    $this->actingAs($admin)
+        ->get(route('admin.users.index', ['search' => 'Budi']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/users/index')
+            ->has('users.data', 1)
+            ->where('users.data.0.name', 'Budi Runner')
+            ->where('filters.search', 'Budi'));
+});
+
+it('updates a user role and records an audit log', function () {
+    $admin = makeAdminUser();
+    $runner = User::factory()->create();
+
+    $this->actingAs($admin)
+        ->patch(route('admin.users.update', $runner), ['role' => 'staff'])
+        ->assertRedirect();
+
+    expect($runner->refresh()->role)->toBe(UserRole::Staff);
+
+    $this->assertDatabaseHas('audit_logs', [
+        'action' => 'user.role_updated',
+        'subject_id' => $runner->id,
+        'user_id' => $admin->id,
+    ]);
+});
+
+it('does not let an admin change their own role', function () {
+    $admin = makeAdminUser();
+
+    $this->actingAs($admin)
+        ->from(route('admin.users.index'))
+        ->patch(route('admin.users.update', $admin), ['role' => 'runner'])
+        ->assertRedirect(route('admin.users.index'))
+        ->assertSessionHasErrors('role');
+
+    expect($admin->refresh()->role)->toBe(UserRole::Admin);
+});
+
+it('rejects assigning the organizer role directly', function () {
+    $admin = makeAdminUser();
+    $runner = User::factory()->create();
+
+    $this->actingAs($admin)
+        ->patch(route('admin.users.update', $runner), ['role' => 'organizer'])
+        ->assertSessionHasErrors('role');
+
+    expect($runner->refresh()->role)->toBe(UserRole::Runner);
+});
+
+it('forbids non-admin users from managing users', function () {
+    $runner = User::factory()->create();
+    $staff = User::factory()->create();
+    $staff->forceFill(['role' => UserRole::Staff])->save();
+
+    $this->actingAs($runner)
+        ->get(route('admin.users.index'))
+        ->assertForbidden();
+
+    $this->actingAs($staff)
+        ->patch(route('admin.users.update', $runner), ['role' => 'admin'])
+        ->assertForbidden();
+});

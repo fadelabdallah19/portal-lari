@@ -1,4 +1,4 @@
-import { Head, Link } from '@inertiajs/react';
+import { Head, Link, router } from '@inertiajs/react';
 import { ArrowLeft, Download, PackageCheck, Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { formatEventDate, formatEventDateTime } from '@/lib/events';
 import { show as eventShow } from '@/routes/eo/events';
 import { exportMethod as exportParticipants } from '@/routes/eo/participants';
+import { update as updateRacepackStatus } from '@/routes/eo/racepack-status';
 import type { EoRacepackRegistration } from '@/types';
 
 type Props = {
@@ -209,9 +210,58 @@ export default function EoRacepack({ event, registrations, stats }: Props) {
                                                             </p>
                                                         </div>
                                                     ) : (
-                                                        <Badge variant="outline">
-                                                            Belum
-                                                        </Badge>
+                                                        <div className="flex flex-wrap items-center gap-2">
+                                                            <Badge variant="outline">
+                                                                {
+                                                                    {
+                                                                        paid: 'Lunas',
+                                                                        prepared:
+                                                                            'Disiapkan',
+                                                                        ready: 'Siap diambil',
+                                                                        collected:
+                                                                            'Sudah diambil',
+                                                                    }[
+                                                                        registration
+                                                                            .racepackStatus
+                                                                    ]
+                                                                }
+                                                            </Badge>
+                                                            {registration.racepackStatus !==
+                                                                'ready' && (
+                                                                <Button
+                                                                    type="button"
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    onClick={() => {
+                                                                        const status =
+                                                                            registration.racepackStatus ===
+                                                                            'paid'
+                                                                                ? 'prepared'
+                                                                                : 'ready';
+                                                                        router.patch(
+                                                                            updateRacepackStatus.url(
+                                                                                {
+                                                                                    event: event.id,
+                                                                                    registration:
+                                                                                        registration.id,
+                                                                                },
+                                                                            ),
+                                                                            {
+                                                                                status,
+                                                                            },
+                                                                            {
+                                                                                preserveScroll: true,
+                                                                            },
+                                                                        );
+                                                                    }}
+                                                                >
+                                                                    {registration.racepackStatus ===
+                                                                    'paid'
+                                                                        ? 'Tandai disiapkan'
+                                                                        : 'Tandai siap diambil'}
+                                                                </Button>
+                                                            )}
+                                                        </div>
                                                     )}
                                                 </td>
                                             </tr>

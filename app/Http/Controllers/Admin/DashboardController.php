@@ -23,6 +23,7 @@ class DashboardController extends Controller
                 'organizers' => Organizer::query()->count(),
                 'pendingOrganizers' => Organizer::query()->where('status', OrganizerStatus::Pending)->count(),
                 'events' => Event::query()->count(),
+                'activeEvents' => Event::query()->where('status', EventStatus::Published)->count(),
                 'pendingEvents' => Event::query()->where('status', EventStatus::Submitted)->count(),
                 'paidOrders' => Order::query()->where('status', OrderStatus::Paid)->count(),
                 'revenue' => (int) Order::query()->where('status', OrderStatus::Paid)->sum('total'),

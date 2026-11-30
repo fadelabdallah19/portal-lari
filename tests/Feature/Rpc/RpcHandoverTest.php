@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\Tickets\TicketQrPayload;
+use App\Enums\RacepackStatus;
 use App\Enums\RegistrationStatus;
 use App\Enums\UserRole;
 use App\Models\Category;
@@ -8,7 +9,9 @@ use App\Models\Event;
 use App\Models\Handover;
 use App\Models\Registration;
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 /**
  * @return array{staff: User, event: Event, registration: Registration, qr: string}
@@ -52,6 +55,7 @@ function rpcHandoverPayload(array $context, array $overrides = []): array
         'receiver_name' => $context['registration']->participant_name,
         'handed_at' => now()->toIso8601String(),
         'client_uuid' => 'offline-'.fake()->unique()->uuid(),
+        'items_checked' => [],
     ], $overrides);
 }
 
@@ -108,6 +112,7 @@ it('records a unique handover and prevents a second handover', function () {
         'staff_id' => $context['staff']->id,
         'receiver_type' => 'self',
     ]);
+    expect($context['registration']->refresh()->racepack_status)->toBe(RacepackStatus::Collected);
 
     $this->actingAs($context['staff'])
         ->postJson(route('rpc.handover'), $payload)
@@ -132,7 +137,7 @@ it('supports offline handover sync idempotently', function () {
     $this->actingAs($context['staff'])
         ->postJson(route('rpc.sync'), ['items' => [$item]])
         ->assertOk()
-        ->assertJsonPath('results.0.status', 'already_handed_over');
+        ->assertJsonPath('results.0.status', 'already_synced');
 
     expect(Handover::query()->count())->toBe(1)
         ->and(Handover::query()->first()->synced_offline)->toBeTrue();
@@ -171,4 +176,103 @@ it('writes an audit log when handover is recorded', function () {
         ->assertOk();
 
     expect(DB::table('audit_logs')->where('action', 'handover.created')->count())->toBe(1);
+});
+
+it('stores an uploaded handover proof photo', function () {
+    Storage::fake('local');
+    $context = makeRpcContext();
+    $payload = rpcHandoverPayload($context);
+    $payload['proof'] = UploadedFile::fake()->image('proof.jpg');
+
+    $this->actingAs($context['staff'])
+        ->post(route('rpc.handover'), $payload, ['Accept' => 'application/json'])
+        ->assertOk();
+
+    $handover = Handover::query()->firstOrFail();
+
+    expect($handover->proof_path)->not->toBeNull();
+    Storage::disk('local')->assertExists($handover->proof_path);
+});
+
+it('supports searching a paid registration by bib and returns a signed qr payload', function () {
+    $context = makeRpcContext();
+
+    $this->actingAs($context['staff'])
+        ->postJson(route('rpc.scan'), [
+            'event_id' => $context['event']->id,
+            'lookup' => 'RPC-0001',
+            'desk' => 'Meja 1',
+        ])
+        ->assertOk()
+        ->assertJsonPath('registration.id', $context['registration']->id)
+        ->assertJsonPath('qrPayload', $context['qr']);
+});
+
+it('rejects ambiguous manual participant searches', function () {
+    $context = makeRpcContext();
+    Registration::factory()
+        ->for($context['event'])
+        ->for($context['registration']->category)
+        ->paid()
+        ->create(['bib' => 'RPC-0002', 'participant_name' => 'Pelari RPC Kedua']);
+
+    $this->actingAs($context['staff'])
+        ->postJson(route('rpc.scan'), [
+            'event_id' => $context['event']->id,
+            'lookup' => 'Pelari RPC',
+            'desk' => 'Meja 1',
+        ])
+        ->assertUnprocessable()
+        ->assertJsonPath('status', 'invalid');
+});
+
+it('requires evidence for proxy handovers and stores the proof privately', function () {
+    Storage::fake('local');
+    $context = makeRpcContext();
+    $payload = rpcHandoverPayload($context, [
+        'receiver_type' => 'proxy',
+        'receiver_name' => 'Penerima',
+    ]);
+
+    $this->actingAs($context['staff'])
+        ->postJson(route('rpc.handover'), $payload)
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('proof');
+
+    $payload['proof'] = UploadedFile::fake()->image('proof.jpg');
+    $this->actingAs($context['staff'])
+        ->post(route('rpc.handover'), $payload, ['Accept' => 'application/json'])
+        ->assertOk();
+
+    $handover = Handover::query()->firstOrFail();
+    Storage::disk('local')->assertExists($handover->proof_path);
+    Storage::disk('public')->assertMissing($handover->proof_path);
+});
+
+it('rejects reuse of an offline client uuid for another registration', function () {
+    $context = makeRpcContext();
+    $secondRegistration = Registration::factory()
+        ->for($context['event'])
+        ->for($context['registration']->category)
+        ->paid()
+        ->create(['bib' => 'RPC-0002']);
+    $secondQr = app(TicketQrPayload::class)->handle($secondRegistration);
+
+    $this->actingAs($context['staff'])
+        ->postJson(route('rpc.handover'), rpcHandoverPayload($context, [
+            'client_uuid' => 'shared-offline-uuid',
+        ]))
+        ->assertOk();
+
+    $this->actingAs($context['staff'])
+        ->postJson(route('rpc.handover'), rpcHandoverPayload($context, [
+            'registration_id' => $secondRegistration->id,
+            'qr_payload' => $secondQr,
+            'client_uuid' => 'shared-offline-uuid',
+        ]))
+        ->assertStatus(409)
+        ->assertJsonPath('status', 'already_handed_over')
+        ->assertJsonPath('registration.id', $context['registration']->id);
+
+    expect(Handover::query()->count())->toBe(1);
 });

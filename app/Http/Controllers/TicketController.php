@@ -34,9 +34,11 @@ class TicketController extends Controller
                 'eventSlug' => $registration->event->slug,
                 'category' => $registration->category->name,
                 'bib' => $registration->bib,
+                'jerseySize' => $registration->jersey_size,
                 'finishTimeSeconds' => $registration->finish_time_seconds,
                 'finishRank' => $registration->finish_rank,
                 'status' => $registration->status->value,
+                'racepackStatus' => $registration->racepack_status->value,
                 'startAt' => $registration->event->start_at->toIso8601String(),
                 'venue' => $registration->event->venue,
                 'rpcLocation' => $registration->rpcSlot?->location,
@@ -81,10 +83,12 @@ class TicketController extends Controller
                 'participantName' => $registration->participant_name,
                 'participantEmail' => $registration->participant_email,
                 'bib' => $registration->bib,
+                'jerseySize' => $registration->jersey_size,
                 'finishTimeSeconds' => $registration->finish_time_seconds,
                 'finishRank' => $registration->finish_rank,
                 'status' => $registration->status->value,
                 'proxyName' => $registration->proxy_name,
+                'racepackStatus' => $registration->racepack_status->value,
                 'event' => [
                     'id' => $registration->event->id,
                     'slug' => $registration->event->slug,
@@ -122,6 +126,43 @@ class TicketController extends Controller
         return response($generateTicketPdf->handle($registration), 200, [
             'Content-Type' => 'application/pdf',
             'Content-Disposition' => 'attachment; filename="e-ticket-'.($registration->bib ?? $registration->id).'.pdf"',
+        ]);
+    }
+
+    public function calendar(Registration $registration): HttpResponse
+    {
+        Gate::authorize('view', $registration);
+
+        $registration->loadMissing('event');
+        $event = $registration->event;
+        $start = $event->start_at->copy()->utc()->format('Ymd\THis\Z');
+        $end = $event->start_at->copy()->addHours(3)->utc()->format('Ymd\THis\Z');
+        $escape = static fn (string $value): string => str_replace(
+            ['\\', ';', ',', "\r\n", "\n", "\r"],
+            ['\\\\', '\\;', '\\,', '\\n', '\\n', '\\n'],
+            $value,
+        );
+        $calendar = implode("\r\n", [
+            'BEGIN:VCALENDAR',
+            'VERSION:2.0',
+            'PRODID:-//Portal Lari//Race Event//ID',
+            'CALSCALE:GREGORIAN',
+            'BEGIN:VEVENT',
+            'UID:registration-'.$registration->id.'@portal-lari',
+            'DTSTAMP:'.now()->utc()->format('Ymd\THis\Z'),
+            'DTSTART:'.$start,
+            'DTEND:'.$end,
+            'SUMMARY:'.$escape($event->name),
+            'LOCATION:'.$escape($event->venue.', '.$event->city->name),
+            'DESCRIPTION:'.$escape('BIB '.$registration->bib.' · '.$registration->category->name),
+            'END:VEVENT',
+            'END:VCALENDAR',
+            '',
+        ]);
+
+        return response($calendar, 200, [
+            'Content-Type' => 'text/calendar; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="event-'.str($event->slug)->slug().'.ics"',
         ]);
     }
 

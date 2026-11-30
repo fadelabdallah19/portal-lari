@@ -74,9 +74,9 @@ export default function AdminDashboard({
                     />
                     <StatCard
                         icon={<CalendarDays className="size-4" />}
-                        label="Event"
-                        value={stats.events}
-                        hint={`${stats.pendingEvents} menunggu review`}
+                        label="Event aktif"
+                        value={stats.activeEvents}
+                        hint={`${stats.events} total · ${stats.pendingEvents} menunggu review`}
                     />
                     <StatCard
                         icon={<Users className="size-4" />}

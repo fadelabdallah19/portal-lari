@@ -45,7 +45,7 @@ class ResolveEventStatus
 
             return $hasFutureTier
                 ? EventCatalogStatus::ComingSoon
-                : EventCatalogStatus::Open;
+                : EventCatalogStatus::Closed;
         }
 
         $hasActiveEarlyBird = $priceTiers->contains(

@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class RpcSyncRequest extends FormRequest
 {
@@ -27,6 +28,21 @@ class RpcSyncRequest extends FormRequest
             'items.*.receiver_name' => ['required', 'string', 'max:255'],
             'items.*.handed_at' => ['nullable', 'date'],
             'items.*.client_uuid' => ['nullable', 'string', 'max:64'],
+            'items.*.items_checked' => ['nullable', 'array'],
+            'items.*.items_checked.*' => ['string', 'max:120'],
+        ];
+    }
+
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                foreach ($this->input('items', []) as $index => $item) {
+                    if (($item['receiver_type'] ?? null) === 'proxy') {
+                        $validator->errors()->add("items.{$index}.receiver_type", 'Pengambilan oleh perwakilan harus disinkronkan saat online agar bukti foto dapat diunggah.');
+                    }
+                }
+            },
         ];
     }
 }

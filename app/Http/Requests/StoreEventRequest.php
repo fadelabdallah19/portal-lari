@@ -23,7 +23,6 @@ class StoreEventRequest extends FormRequest
             'start_at' => ['required', 'date', 'after:now'],
             'registration_close' => ['required', 'date', 'before:start_at'],
             'venue' => ['required', 'string', 'max:255'],
-            'gpx_path' => ['nullable', 'string', 'max:255'],
         ];
     }
 }

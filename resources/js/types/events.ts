@@ -63,6 +63,9 @@ export type RpcSlot = {
 export type EventDetail = Omit<EventCard, 'categories'> & {
     description: string;
     gpxPath: string | null;
+    daySchedule: string | null;
+    routeFileAvailable: boolean;
+    routeCoordinates: Array<{ latitude: number; longitude: number }>;
     categories: EventCategoryDetail[];
     rpcSlots: RpcSlot[];
 };

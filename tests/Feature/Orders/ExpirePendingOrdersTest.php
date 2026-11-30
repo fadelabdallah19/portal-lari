@@ -58,7 +58,7 @@ it('leaves paid and unexpired orders untouched', function () {
 });
 
 it('purges handover proof files for events finished more than 30 days ago', function () {
-    Storage::fake('public');
+    Storage::fake('local');
 
     $oldEvent = Event::factory()->create(['start_at' => now()->subDays(45)]);
     $recentEvent = Event::factory()->create(['start_at' => now()->subDays(5)]);
@@ -67,15 +67,15 @@ it('purges handover proof files for events finished more than 30 days ago', func
     $oldRegistration = Registration::factory()->for($oldEvent)->for($oldCategory)->paid()->create();
     $recentRegistration = Registration::factory()->for($recentEvent)->for($recentCategory)->paid()->create();
 
-    Storage::disk('public')->put('proofs/old.jpg', 'old');
-    Storage::disk('public')->put('proofs/recent.jpg', 'recent');
+    Storage::disk('local')->put('handover-proofs/old.jpg', 'old');
+    Storage::disk('local')->put('handover-proofs/recent.jpg', 'recent');
 
     $oldHandover = $oldRegistration->handover()->create([
         'staff_id' => $oldRegistration->user_id,
         'desk' => 'Meja 1',
         'receiver_type' => 'self',
         'receiver_name' => $oldRegistration->participant_name,
-        'proof_path' => 'proofs/old.jpg',
+        'proof_path' => 'handover-proofs/old.jpg',
         'handed_at' => now(),
     ]);
     $recentHandover = $recentRegistration->handover()->create([
@@ -83,7 +83,7 @@ it('purges handover proof files for events finished more than 30 days ago', func
         'desk' => 'Meja 1',
         'receiver_type' => 'self',
         'receiver_name' => $recentRegistration->participant_name,
-        'proof_path' => 'proofs/recent.jpg',
+        'proof_path' => 'handover-proofs/recent.jpg',
         'handed_at' => now(),
     ]);
 
@@ -91,9 +91,9 @@ it('purges handover proof files for events finished more than 30 days ago', func
         ->expectsOutput('Purged 1 handover proof file(s).')
         ->assertSuccessful();
 
-    Storage::disk('public')->assertMissing('proofs/old.jpg');
-    Storage::disk('public')->assertExists('proofs/recent.jpg');
+    Storage::disk('local')->assertMissing('handover-proofs/old.jpg');
+    Storage::disk('local')->assertExists('handover-proofs/recent.jpg');
 
     expect($oldHandover->refresh()->proof_path)->toBeNull()
-        ->and($recentHandover->refresh()->proof_path)->toBe('proofs/recent.jpg');
+        ->and($recentHandover->refresh()->proof_path)->toBe('handover-proofs/recent.jpg');
 });

@@ -11,8 +11,13 @@ use App\Models\Payment;
 use App\Models\PriceTier;
 use App\Models\Registration;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Testing\TestResponse;
+
+beforeEach(function () {
+    config(['payments.webhook_secret' => 'test-webhook-secret']);
+});
 
 /**
  * @return array{order: Order, registration: Registration, user: User, event: Event}
@@ -107,6 +112,44 @@ it('is idempotent for repeated gateway references', function () {
         ->and($order->refresh()->status)->toBe(OrderStatus::Paid);
 
     Mail::assertSent(RegistrationPaid::class, 1);
+    expect(DB::table('audit_logs')->where('action', 'payment.paid')->count())->toBe(1);
+});
+
+it('promotes an existing pending payment to paid when the gateway confirms it', function () {
+    Mail::fake();
+    ['order' => $order, 'registration' => $registration] = makePaymentOrder();
+    $payload = paymentWebhookPayload($order);
+    $payment = Payment::query()->create([
+        'order_id' => $order->id,
+        'gateway_ref' => $payload['gateway_ref'],
+        'method' => 'virtual_account',
+        'amount' => $order->total,
+        'status' => PaymentStatus::Pending,
+        'payload' => [],
+        'paid_at' => null,
+    ]);
+
+    postSignedPaymentWebhook($order, $payload)->assertOk();
+
+    expect($payment->refresh()->status)->toBe(PaymentStatus::Paid)
+        ->and($payment->paid_at)->not->toBeNull()
+        ->and($order->refresh()->status)->toBe(OrderStatus::Paid)
+        ->and($registration->refresh()->bib)->toStartWith('RUN-')
+        ->and(Payment::query()->where('gateway_ref', $payload['gateway_ref'])->count())->toBe(1);
+
+    Mail::assertSent(RegistrationPaid::class, 1);
+
+    postSignedPaymentWebhook($order, $payload)->assertOk();
+
+    Mail::assertSent(RegistrationPaid::class, 1);
+    expect(DB::table('audit_logs')->where('action', 'payment.paid')->count())->toBe(1);
+});
+
+it('rejects webhooks when no secret is configured', function () {
+    config(['payments.webhook_secret' => '']);
+
+    $this->postJson(route('payments.webhook'), [])
+        ->assertStatus(503);
 });
 
 it('rejects webhooks with an invalid signature', function () {
@@ -151,6 +194,19 @@ it('does not revive an expired order through a paid webhook', function () {
         ->assertUnprocessable();
 
     expect($order->refresh()->status)->toBe(OrderStatus::Expired);
+});
+
+it('does not accept payment for a pending order past its expiry', function () {
+    ['order' => $order, 'registration' => $registration] = makePaymentOrder([
+        'expires_at' => now()->subMinute(),
+    ]);
+
+    postSignedPaymentWebhook($order, paymentWebhookPayload($order))
+        ->assertUnprocessable();
+
+    expect($order->refresh()->status)->toBe(OrderStatus::Pending)
+        ->and($registration->refresh()->status)->toBe(RegistrationStatus::Pending)
+        ->and(Payment::query()->count())->toBe(0);
 });
 
 it('allows the order owner to simulate a sandbox payment', function () {

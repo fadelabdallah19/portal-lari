@@ -23,7 +23,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { formatEventDateTime } from '@/lib/events';
 import { index as ticketsIndex } from '@/routes/tickets';
-import { pdf, proxy, proxyLetter } from '@/routes/tickets';
+import { calendar, pdf, proxy, proxyLetter } from '@/routes/tickets';
 import type { TicketDetail } from '@/types';
 
 type Props = {
@@ -147,6 +147,12 @@ export default function TicketShow({ registration }: Props) {
                                     {registration.participantEmail}
                                 </p>
                             </div>
+                            <p className="text-muted-foreground">
+                                Ukuran jersey:{' '}
+                                <span className="font-medium text-foreground">
+                                    {registration.jerseySize}
+                                </span>
+                            </p>
                             <p className="flex items-center gap-2 text-muted-foreground">
                                 <CalendarDays className="size-4" />
                                 {formatEventDateTime(
@@ -171,6 +177,45 @@ export default function TicketShow({ registration }: Props) {
                                     </p>
                                 </div>
                             )}
+                            {registration.status === 'paid' && (
+                                <div className="rounded-lg border p-3">
+                                    <p className="font-medium">
+                                        Status race pack
+                                    </p>
+                                    <ol className="mt-3 grid gap-2 sm:grid-cols-4">
+                                        {[
+                                            ['paid', 'Lunas'],
+                                            ['prepared', 'Disiapkan'],
+                                            ['ready', 'Siap diambil'],
+                                            ['collected', 'Sudah diambil'],
+                                        ].map(([status, label]) => {
+                                            const currentIndex = [
+                                                'paid',
+                                                'prepared',
+                                                'ready',
+                                                'collected',
+                                            ].indexOf(
+                                                registration.racepackStatus,
+                                            );
+                                            const stepIndex = [
+                                                'paid',
+                                                'prepared',
+                                                'ready',
+                                                'collected',
+                                            ].indexOf(status);
+
+                                            return (
+                                                <li
+                                                    key={status}
+                                                    className={`rounded-md border px-2 py-2 text-sm ${stepIndex <= currentIndex ? 'border-primary bg-primary/5 font-medium text-foreground' : 'text-muted-foreground'}`}
+                                                >
+                                                    {label}
+                                                </li>
+                                            );
+                                        })}
+                                    </ol>
+                                </div>
+                            )}
                             {registration.handover && (
                                 <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-300">
                                     <p className="flex items-center gap-2 font-medium">
@@ -188,6 +233,14 @@ export default function TicketShow({ registration }: Props) {
                             )}
 
                             <div className="flex flex-wrap gap-2">
+                                {registration.status === 'paid' && (
+                                    <Button asChild variant="outline">
+                                        <a href={calendar.url(registration.id)}>
+                                            <CalendarDays />
+                                            Tambah ke kalender
+                                        </a>
+                                    </Button>
+                                )}
                                 {registration.status === 'paid' && (
                                     <Button asChild>
                                         <a href={pdf.url(registration.id)}>

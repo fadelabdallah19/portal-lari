@@ -15,8 +15,10 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class EventController extends Controller
 {
@@ -130,6 +132,9 @@ class EventController extends Controller
                 'registrationClose' => $event->registration_close->toDateString(),
                 'venue' => $event->venue,
                 'gpxPath' => $event->gpx_path,
+                'daySchedule' => $event->day_schedule,
+                'routeFileAvailable' => isset($event->documents['gpx']),
+                'routeCoordinates' => $this->routeCoordinates($event),
                 'city' => $event->city->name,
                 'organizer' => $event->organizer->name,
                 'status' => [
@@ -156,6 +161,59 @@ class EventController extends Controller
                     ->all(),
             ],
         ]);
+    }
+
+    public function routeFile(Event $event): BinaryFileResponse
+    {
+        $event->loadMissing('organizer');
+        abort_unless($event->status === EventStatus::Published && $event->organizer->status === OrganizerStatus::Verified, 404);
+
+        $path = $event->documents['gpx'] ?? null;
+        abort_unless(is_string($path), 404);
+
+        $disk = Storage::disk('local');
+        abort_unless($disk->exists($path), 404);
+
+        return response()->download($disk->path($path), $event->slug.'.gpx');
+    }
+
+    /** @return array<int, array{latitude: float, longitude: float}> */
+    private function routeCoordinates(Event $event): array
+    {
+        $path = $event->documents['gpx'] ?? null;
+        if (! is_string($path)) {
+            return [];
+        }
+
+        $disk = Storage::disk('local');
+        if (! $disk->exists($path)) {
+            return [];
+        }
+
+        $contents = $disk->get($path);
+        if (strlen($contents) > 10_000_000) {
+            return [];
+        }
+
+        $xml = simplexml_load_string($contents, \SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOCDATA | LIBXML_NOBLANKS);
+        if ($xml === false) {
+            return [];
+        }
+
+        $coordinates = [];
+        foreach ($xml->xpath('//*[local-name()="trkpt" or local-name()="rtept"]') ?: [] as $point) {
+            $latitude = (float) ($point['lat'] ?? 0);
+            $longitude = (float) ($point['lon'] ?? 0);
+            if ($latitude >= -90 && $latitude <= 90 && $longitude >= -180 && $longitude <= 180) {
+                $coordinates[] = ['latitude' => $latitude, 'longitude' => $longitude];
+            }
+
+            if (count($coordinates) >= 5000) {
+                break;
+            }
+        }
+
+        return $coordinates;
     }
 
     /**

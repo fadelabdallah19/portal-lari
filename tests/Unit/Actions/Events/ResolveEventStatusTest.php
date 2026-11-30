@@ -119,3 +119,15 @@ it('marks an event without price tiers as coming soon', function () {
     expect((new ResolveEventStatus)->handle($event, 10))
         ->toBe(EventCatalogStatus::ComingSoon);
 });
+
+it('marks an event as closed when every price tier has expired', function () {
+    $event = eventForCatalogStatus([], [[
+        'label' => 'normal',
+        'price' => 250_000,
+        'starts_on' => now()->subMonth()->toDateString(),
+        'ends_on' => now()->subDay()->toDateString(),
+    ]]);
+
+    expect((new ResolveEventStatus)->handle($event, 10))
+        ->toBe(EventCatalogStatus::Closed);
+});

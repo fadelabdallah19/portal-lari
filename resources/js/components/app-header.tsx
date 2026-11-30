@@ -10,6 +10,7 @@ import {
     ShieldCheck,
     Store,
     Ticket,
+    Users,
 } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
 import AppLogoIcon from '@/components/app-logo-icon';
@@ -47,8 +48,10 @@ import { useInitials } from '@/hooks/use-initials';
 import { cn, toUrl } from '@/lib/utils';
 import { dashboard } from '@/routes';
 import { dashboard as adminDashboard } from '@/routes/admin';
+import { index as adminUsersIndex } from '@/routes/admin/users';
 import { index as eoEventsIndex } from '@/routes/eo/events';
 import { index as eventsIndex } from '@/routes/events';
+import { apply as organizerApply } from '@/routes/organizer';
 import { index as rpcIndex } from '@/routes/rpc';
 import { index as ticketsIndex } from '@/routes/tickets';
 import type { BreadcrumbItem, NavItem } from '@/types';
@@ -99,6 +102,14 @@ export function AppHeader({ breadcrumbs = [] }: Props) {
         },
     ];
 
+    if (role === 'runner') {
+        mainNavItems.push({
+            title: 'Jadi EO',
+            href: organizerApply(),
+            icon: Store,
+        });
+    }
+
     if (role === 'staff' || role === 'admin') {
         mainNavItems.push({
             title: 'Scan RPC',
@@ -120,6 +131,11 @@ export function AppHeader({ breadcrumbs = [] }: Props) {
             title: 'Admin',
             href: adminDashboard(),
             icon: ShieldCheck,
+        });
+        mainNavItems.push({
+            title: 'Pengguna',
+            href: adminUsersIndex(),
+            icon: Users,
         });
     }
 

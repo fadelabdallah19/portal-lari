@@ -80,7 +80,8 @@ it('publishes an event and sets the publication timestamp', function () {
         ->assertRedirect();
 
     expect($event->refresh()->status)->toBe(EventStatus::Published)
-        ->and($event->published_at)->not->toBeNull();
+        ->and($event->published_at)->not->toBeNull()
+        ->and($event->review_note)->toBe('Siap tayang.');
 
     $this->assertDatabaseHas('audit_logs', [
         'action' => 'event.reviewed',
@@ -105,7 +106,10 @@ it('filters the admin event list by status', function () {
 
 it('lists organizers for review', function () {
     $admin = makeAdmin();
-    Organizer::factory()->pending()->create(['name' => 'Komunitas Lari']);
+    Organizer::factory()->pending()->create([
+        'name' => 'Komunitas Lari',
+        'documents' => ['https://example.test/proposal.pdf'],
+    ]);
 
     $this->actingAs($admin)
         ->get(route('admin.organizers.index'))
@@ -114,7 +118,11 @@ it('lists organizers for review', function () {
             ->component('admin/organizers/index')
             ->has('organizers.data', 1)
             ->where('organizers.data.0.name', 'Komunitas Lari')
-            ->where('organizers.data.0.status', 'pending'));
+            ->where('organizers.data.0.status', 'pending')
+            ->where('organizers.data.0.documents', [[
+                'label' => 'https://example.test/proposal.pdf',
+                'url' => 'https://example.test/proposal.pdf',
+            ]]));
 });
 
 it('forbids non-admin users from the admin panel', function () {

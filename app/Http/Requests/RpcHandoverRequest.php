@@ -26,7 +26,9 @@ class RpcHandoverRequest extends FormRequest
             'receiver_name' => ['required', 'string', 'max:255'],
             'handed_at' => ['nullable', 'date'],
             'client_uuid' => ['nullable', 'string', 'max:64'],
-            'proof' => ['nullable', 'image', 'max:2048'],
+            'proof' => [Rule::requiredIf(fn (): bool => $this->input('receiver_type') === 'proxy'), 'nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'items_checked' => ['nullable', 'array'],
+            'items_checked.*' => ['string', 'max:120'],
             'synced_offline' => ['nullable', 'boolean'],
         ];
     }

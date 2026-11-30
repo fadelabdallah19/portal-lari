@@ -86,6 +86,7 @@ export type TicketSummary = {
     category: string;
     bib: string | null;
     status: string;
+    racepackStatus: 'paid' | 'prepared' | 'ready' | 'collected';
     startAt: string;
     venue: string;
     rpcLocation: string | null;
@@ -101,6 +102,22 @@ export type PendingOrder = {
     eventSlug: string | null;
 };
 
+export type DashboardStats = {
+    paidTickets: number;
+    upcomingTickets: number;
+    pendingOrders: number;
+    organizerStatus: string | null;
+};
+
+export type DashboardRecommendedEvent = {
+    id: number;
+    slug: string;
+    name: string;
+    startAt: string;
+    city: string;
+    organizer: string;
+};
+
 export type TicketHandover = {
     receiverName: string;
     receiverType: string;
@@ -113,9 +130,11 @@ export type TicketDetail = {
     participantName: string;
     participantEmail: string;
     bib: string | null;
+    jerseySize: string;
     finishTimeSeconds: number | null;
     finishRank: number | null;
     status: string;
+    racepackStatus: 'paid' | 'prepared' | 'ready' | 'collected';
     proxyName: string | null;
     event: {
         id: number;
@@ -152,6 +171,7 @@ export type RpcRegistration = {
     category: string;
     event: string;
     status: string;
+    racepackItems: string[];
 };
 
 export type RpcHandover = {
@@ -163,8 +183,14 @@ export type RpcHandover = {
 };
 
 export type RpcScanResult = {
-    status: 'ready' | 'already_handed_over' | 'invalid';
+    status:
+        | 'ready'
+        | 'already_handed_over'
+        | 'handed_over'
+        | 'already_synced'
+        | 'invalid';
     message?: string;
+    qrPayload?: string;
     registration?: RpcRegistration;
     handover?: RpcHandover | null;
 };
@@ -198,6 +224,7 @@ export type EoCategory = {
     id: number;
     name: string;
     distance: string;
+    distanceId: number;
     bibPrefix: string;
     quota: number;
     remainingQuota: number;
@@ -252,7 +279,10 @@ export type EoEventDetail = {
     registrationClose: string;
     status: string;
     gpxPath: string | null;
+    daySchedule: string | null;
+    documents: { gpx: boolean; permit: boolean; medical_plan: boolean };
     publishedAt: string | null;
+    reviewNote: string | null;
     categories: EoCategory[];
     rpcSlots: EoRpcSlot[];
     promoCodes: EoPromoCode[];
@@ -263,7 +293,16 @@ export type EoEventDetail = {
         pendingRegistrations: number;
         revenue: number;
         handovers: number;
+        revenueByCategory: Array<{ category: string; revenue: number }>;
+        revenueByMethod: Array<{ method: string; revenue: number }>;
     };
+    announcements: Array<{
+        id: number;
+        category: string;
+        subject: string;
+        recipientCount: number;
+        createdAt: string | null;
+    }>;
 };
 
 export type JerseySizeOption = {
@@ -282,12 +321,16 @@ export type EoRacepackRegistration = {
     rpcStartAt: string | null;
     handedOverAt: string | null;
     receiverName: string | null;
+    proofAvailable: boolean;
+    itemsChecked: string[];
+    racepackStatus: 'paid' | 'prepared' | 'ready' | 'collected';
 };
 
 export type AdminStats = {
     organizers: number;
     pendingOrganizers: number;
     events: number;
+    activeEvents: number;
     pendingEvents: number;
     paidOrders: number;
     revenue: number;
@@ -303,6 +346,16 @@ export type AdminOrganizer = {
     eventsCount: number;
     verifiedAt: string | null;
     reviewNote: string | null;
+    documents: Array<{ label: string; url: string }>;
+};
+
+export type AdminUser = {
+    id: number;
+    name: string;
+    email: string;
+    role: string;
+    organizerStatus: string | null;
+    createdAt: string | null;
 };
 
 export type AdminEvent = {
@@ -314,4 +367,9 @@ export type AdminEvent = {
     startAt: string;
     status: string;
     publishedAt: string | null;
+    documents: {
+        gpx: string | null;
+        permit: string | null;
+        medicalPlan: string | null;
+    };
 };

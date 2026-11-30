@@ -10,6 +10,7 @@ import {
     Users,
 } from 'lucide-react';
 import type { FormEvent } from 'react';
+import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -25,10 +26,12 @@ import { formatEventDate, formatEventPrice } from '@/lib/events';
 import {
     destroy as destroyCategory,
     store as storeCategory,
+    update as updateCategory,
 } from '@/routes/eo/categories';
 import {
     destroy as destroyPriceTier,
     store as storePriceTier,
+    update as updatePriceTier,
 } from '@/routes/eo/price-tiers';
 import {
     destroy as destroyRacepackItem,
@@ -47,6 +50,8 @@ import {
     store as storeStaff,
 } from '@/routes/eo/staff';
 import { update as updateJerseyStock } from '@/routes/eo/jersey-stocks';
+import { store as storeAnnouncement } from '@/routes/eo/announcements';
+import { show as eventDocument } from '@/routes/eo/events/documents';
 import { exportMethod as exportParticipants } from '@/routes/eo/participants';
 import { importMethod as importResults } from '@/routes/eo/results';
 import {
@@ -91,6 +96,11 @@ export default function EoEventShow({
     jerseySizes,
 }: Props) {
     const resultsForm = useForm({ results_file: null as File | null });
+    const announcementForm = useForm({
+        category_id: null as number | null,
+        subject: '',
+        message: '',
+    });
 
     function submitResults(formEvent: FormEvent<HTMLFormElement>) {
         formEvent.preventDefault();
@@ -98,6 +108,14 @@ export default function EoEventShow({
             forceFormData: true,
             preserveScroll: true,
             onSuccess: () => resultsForm.reset(),
+        });
+    }
+
+    function submitAnnouncement(formEvent: FormEvent<HTMLFormElement>) {
+        formEvent.preventDefault();
+        announcementForm.post(storeAnnouncement.url(event.id), {
+            preserveScroll: true,
+            onSuccess: () => announcementForm.reset(),
         });
     }
 
@@ -147,6 +165,13 @@ export default function EoEventShow({
                     </div>
                 </div>
 
+                {event.reviewNote && (
+                    <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                        <p className="font-medium">Catatan review admin</p>
+                        <p className="mt-1">{event.reviewNote}</p>
+                    </div>
+                )}
+
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <StatCard
                         label="Peserta aktif"
@@ -165,6 +190,162 @@ export default function EoEventShow({
                         value={formatEventPrice(event.stats.revenue)}
                     />
                 </div>
+
+                <div className="grid gap-4 lg:grid-cols-2">
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Pendapatan per kategori</CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-2">
+                            {event.stats.revenueByCategory.length === 0 ? (
+                                <p className="text-sm text-muted-foreground">
+                                    Belum ada pembayaran.
+                                </p>
+                            ) : (
+                                event.stats.revenueByCategory.map((item) => (
+                                    <div
+                                        key={item.category}
+                                        className="flex justify-between gap-3 text-sm"
+                                    >
+                                        <span>{item.category}</span>
+                                        <span className="font-medium">
+                                            {formatEventPrice(item.revenue)}
+                                        </span>
+                                    </div>
+                                ))
+                            )}
+                        </CardContent>
+                    </Card>
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>
+                                Pendapatan per metode pembayaran
+                            </CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-2">
+                            {event.stats.revenueByMethod.length === 0 ? (
+                                <p className="text-sm text-muted-foreground">
+                                    Belum ada pembayaran.
+                                </p>
+                            ) : (
+                                event.stats.revenueByMethod.map((item) => (
+                                    <div
+                                        key={item.method}
+                                        className="flex justify-between gap-3 text-sm"
+                                    >
+                                        <span>{item.method}</span>
+                                        <span className="font-medium">
+                                            {formatEventPrice(item.revenue)}
+                                        </span>
+                                    </div>
+                                ))
+                            )}
+                        </CardContent>
+                    </Card>
+                </div>
+
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Kirim pengumuman</CardTitle>
+                        <CardDescription>
+                            Kirim email kepada peserta lunas untuk semua
+                            kategori atau satu kategori.
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent>
+                        <form
+                            onSubmit={submitAnnouncement}
+                            className="grid gap-3"
+                        >
+                            <Label htmlFor="announcement-category">
+                                Penerima
+                            </Label>
+                            <select
+                                id="announcement-category"
+                                value={
+                                    announcementForm.data.category_id ?? 'all'
+                                }
+                                onChange={(input) =>
+                                    announcementForm.setData(
+                                        'category_id',
+                                        input.target.value === 'all'
+                                            ? null
+                                            : Number(input.target.value),
+                                    )
+                                }
+                                className="h-10 rounded-md border bg-transparent px-3 text-sm"
+                            >
+                                <option value="all">Semua peserta lunas</option>
+                                {event.categories.map((category) => (
+                                    <option
+                                        key={category.id}
+                                        value={category.id}
+                                    >
+                                        {category.name}
+                                    </option>
+                                ))}
+                            </select>
+                            <Input
+                                value={announcementForm.data.subject}
+                                onChange={(input) =>
+                                    announcementForm.setData(
+                                        'subject',
+                                        input.target.value,
+                                    )
+                                }
+                                placeholder="Subjek email"
+                                aria-label="Subjek pengumuman"
+                            />
+                            <FieldError
+                                message={announcementForm.errors.subject}
+                            />
+                            <textarea
+                                value={announcementForm.data.message}
+                                onChange={(input) =>
+                                    announcementForm.setData(
+                                        'message',
+                                        input.target.value,
+                                    )
+                                }
+                                rows={4}
+                                className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
+                                placeholder="Isi pengumuman"
+                            />
+                            <FieldError
+                                message={announcementForm.errors.message}
+                            />
+                            <Button
+                                type="submit"
+                                disabled={announcementForm.processing}
+                            >
+                                <Mail />
+                                Kirim pengumuman
+                            </Button>
+                        </form>
+                        {event.announcements.length > 0 && (
+                            <div className="mt-5 space-y-2 border-t pt-4">
+                                <p className="text-sm font-medium">
+                                    Riwayat pengumuman
+                                </p>
+                                {event.announcements.map((announcement) => (
+                                    <div
+                                        key={announcement.id}
+                                        className="flex flex-wrap justify-between gap-2 text-sm"
+                                    >
+                                        <span>
+                                            {announcement.subject} ·{' '}
+                                            {announcement.category}
+                                        </span>
+                                        <span className="text-muted-foreground">
+                                            {announcement.recipientCount}{' '}
+                                            penerima
+                                        </span>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </CardContent>
+                </Card>
 
                 <Card>
                     <CardHeader>
@@ -254,12 +435,18 @@ function EventSettings({
         start_at: toDateTimeLocal(event.startAt),
         registration_close: event.registrationClose,
         venue: event.venue,
-        gpx_path: event.gpxPath ?? '',
+        day_schedule: event.daySchedule ?? '',
+        gpx_file: null as File | null,
+        permit_file: null as File | null,
+        medical_plan_file: null as File | null,
     });
 
     function submit(formEvent: FormEvent<HTMLFormElement>) {
         formEvent.preventDefault();
-        form.patch(updateEvent.url(event.id), { preserveScroll: true });
+        form.patch(updateEvent.url(event.id), {
+            preserveScroll: true,
+            forceFormData: true,
+        });
     }
 
     return (
@@ -335,13 +522,79 @@ function EventSettings({
                         <FieldError message={form.errors.venue} />
                     </div>
                     <div className="grid gap-2">
-                        <Label>GPX path (opsional)</Label>
+                        <Label>File rute GPX</Label>
                         <Input
-                            value={form.data.gpx_path}
+                            type="file"
+                            accept=".gpx,.xml"
                             onChange={(e) =>
-                                form.setData('gpx_path', e.target.value)
+                                form.setData(
+                                    'gpx_file',
+                                    e.target.files?.[0] ?? null,
+                                )
                             }
                         />
+                        {event.documents.gpx && (
+                            <a
+                                className="text-xs text-primary underline"
+                                href={eventDocument.url({
+                                    event: event.id,
+                                    document: 'gpx',
+                                })}
+                            >
+                                Lihat file GPX saat ini
+                            </a>
+                        )}
+                        <FieldError message={form.errors.gpx_file} />
+                    </div>
+                    <div className="grid gap-2">
+                        <Label>Dokumen izin keramaian</Label>
+                        <Input
+                            type="file"
+                            accept=".pdf,.jpg,.jpeg,.png"
+                            onChange={(e) =>
+                                form.setData(
+                                    'permit_file',
+                                    e.target.files?.[0] ?? null,
+                                )
+                            }
+                        />
+                        {event.documents.permit && (
+                            <a
+                                className="text-xs text-primary underline"
+                                href={eventDocument.url({
+                                    event: event.id,
+                                    document: 'permit',
+                                })}
+                            >
+                                Lihat izin saat ini
+                            </a>
+                        )}
+                        <FieldError message={form.errors.permit_file} />
+                    </div>
+                    <div className="grid gap-2">
+                        <Label>Rencana medis</Label>
+                        <Input
+                            type="file"
+                            accept=".pdf,.jpg,.jpeg,.png"
+                            onChange={(e) =>
+                                form.setData(
+                                    'medical_plan_file',
+                                    e.target.files?.[0] ?? null,
+                                )
+                            }
+                        />
+                        {event.documents.medical_plan && (
+                            <a
+                                className="text-xs text-primary underline"
+                                href={eventDocument.url({
+                                    event: event.id,
+                                    document: 'medical_plan',
+                                })}
+                            >
+                                Lihat rencana medis saat ini
+                            </a>
+                        )}
+                        <FieldError message={form.errors.medical_plan_file} />
                     </div>
                     <div className="grid gap-2 sm:col-span-2">
                         <Label>Deskripsi</Label>
@@ -353,6 +606,19 @@ function EventSettings({
                             rows={3}
                             className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
                         />
+                    </div>
+                    <div className="grid gap-2 sm:col-span-2">
+                        <Label>Jadwal hari H</Label>
+                        <textarea
+                            value={form.data.day_schedule}
+                            onChange={(e) =>
+                                form.setData('day_schedule', e.target.value)
+                            }
+                            rows={4}
+                            className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
+                            placeholder="05.00 Registrasi · 06.00 Start · 09.00 Penutupan"
+                        />
+                        <FieldError message={form.errors.day_schedule} />
                     </div>
                     <div className="flex flex-wrap gap-2 sm:col-span-2">
                         <Button type="submit" disabled={form.processing}>
@@ -423,6 +689,7 @@ function CategorySection({
                             key={category.id}
                             eventId={event.id}
                             category={category}
+                            distances={distances}
                         />
                     ))
                 )}
@@ -522,10 +789,13 @@ function CategorySection({
 function CategoryCard({
     eventId,
     category,
+    distances,
 }: {
     eventId: number;
     category: EoCategory;
+    distances: Props['distances'];
 }) {
+    const [isEditing, setIsEditing] = useState(false);
     const priceForm = useForm({
         label: 'normal',
         price: 250000,
@@ -533,6 +803,28 @@ function CategoryCard({
         ends_on: '',
     });
     const itemForm = useForm({ name: '' });
+    const editForm = useForm({
+        distance_id: category.distanceId,
+        name: category.name,
+        bib_prefix: category.bibPrefix,
+        quota: category.quota,
+        min_age: category.minAge,
+        cutoff_minutes: category.cutoffMinutes ?? 180,
+    });
+
+    function submitEdit(formEvent: FormEvent<HTMLFormElement>) {
+        formEvent.preventDefault();
+        editForm.patch(
+            updateCategory.url({
+                event: eventId,
+                category: category.id,
+            }),
+            {
+                preserveScroll: true,
+                onSuccess: () => setIsEditing(false),
+            },
+        );
+    }
 
     function submitPrice(formEvent: FormEvent<HTMLFormElement>) {
         formEvent.preventDefault();
@@ -571,26 +863,136 @@ function CategoryCard({
                         · BIB {category.bibPrefix}
                     </p>
                 </div>
-                <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => {
-                        if (
-                            window.confirm(`Hapus kategori ${category.name}?`)
-                        ) {
-                            router.delete(
-                                destroyCategory.url({
-                                    event: eventId,
-                                    category: category.id,
-                                }),
-                            );
-                        }
-                    }}
-                >
-                    <Trash2 />
-                    Hapus
-                </Button>
+                <div className="flex items-center gap-1">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setIsEditing((editing) => !editing)}
+                    >
+                        <Save />
+                        {isEditing ? 'Batal' : 'Edit'}
+                    </Button>
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                            if (
+                                window.confirm(
+                                    `Hapus kategori ${category.name}?`,
+                                )
+                            ) {
+                                router.delete(
+                                    destroyCategory.url({
+                                        event: eventId,
+                                        category: category.id,
+                                    }),
+                                );
+                            }
+                        }}
+                    >
+                        <Trash2 />
+                        Hapus
+                    </Button>
+                </div>
             </div>
+
+            {isEditing && (
+                <form
+                    onSubmit={submitEdit}
+                    className="mt-4 grid gap-3 rounded-lg border p-4 sm:grid-cols-3"
+                >
+                    <div className="grid gap-2">
+                        <Label>Jarak</Label>
+                        <select
+                            value={editForm.data.distance_id}
+                            onChange={(e) =>
+                                editForm.setData(
+                                    'distance_id',
+                                    Number(e.target.value),
+                                )
+                            }
+                            className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm"
+                        >
+                            {distances.map((distance) => (
+                                <option key={distance.id} value={distance.id}>
+                                    {distance.code} · {Number(distance.km)} km
+                                </option>
+                            ))}
+                        </select>
+                        <FieldError message={editForm.errors.distance_id} />
+                    </div>
+                    <div className="grid gap-2">
+                        <Label>Nama kategori</Label>
+                        <Input
+                            value={editForm.data.name}
+                            onChange={(e) =>
+                                editForm.setData('name', e.target.value)
+                            }
+                        />
+                        <FieldError message={editForm.errors.name} />
+                    </div>
+                    <div className="grid gap-2">
+                        <Label>Prefix BIB</Label>
+                        <Input
+                            value={editForm.data.bib_prefix}
+                            onChange={(e) =>
+                                editForm.setData('bib_prefix', e.target.value)
+                            }
+                        />
+                        <FieldError message={editForm.errors.bib_prefix} />
+                    </div>
+                    <div className="grid gap-2">
+                        <Label>Kuota</Label>
+                        <Input
+                            type="number"
+                            value={editForm.data.quota}
+                            onChange={(e) =>
+                                editForm.setData(
+                                    'quota',
+                                    Number(e.target.value),
+                                )
+                            }
+                        />
+                        <FieldError message={editForm.errors.quota} />
+                    </div>
+                    <div className="grid gap-2">
+                        <Label>Usia minimum</Label>
+                        <Input
+                            type="number"
+                            value={editForm.data.min_age}
+                            onChange={(e) =>
+                                editForm.setData(
+                                    'min_age',
+                                    Number(e.target.value),
+                                )
+                            }
+                        />
+                        <FieldError message={editForm.errors.min_age} />
+                    </div>
+                    <div className="grid gap-2">
+                        <Label>Cutoff (menit)</Label>
+                        <Input
+                            type="number"
+                            value={editForm.data.cutoff_minutes}
+                            onChange={(e) =>
+                                editForm.setData(
+                                    'cutoff_minutes',
+                                    Number(e.target.value),
+                                )
+                            }
+                        />
+                        <FieldError message={editForm.errors.cutoff_minutes} />
+                    </div>
+                    <Button
+                        type="submit"
+                        className="sm:col-span-3"
+                        disabled={editForm.processing}
+                    >
+                        <Save />
+                        Simpan kategori
+                    </Button>
+                </form>
+            )}
 
             <div className="mt-4 grid gap-4 lg:grid-cols-2">
                 <div className="space-y-2">
@@ -601,38 +1003,12 @@ function CategoryCard({
                         </p>
                     ) : (
                         category.priceTiers.map((priceTier) => (
-                            <div
+                            <PriceTierRow
                                 key={priceTier.id}
-                                className="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm"
-                            >
-                                <div>
-                                    <p className="font-medium">
-                                        {priceTier.label === 'early_bird'
-                                            ? 'Early bird'
-                                            : 'Normal'}{' '}
-                                        · {formatEventPrice(priceTier.price)}
-                                    </p>
-                                    <p className="text-xs text-muted-foreground">
-                                        {formatEventDate(priceTier.startsOn)} –{' '}
-                                        {formatEventDate(priceTier.endsOn)}
-                                    </p>
-                                </div>
-                                <Button
-                                    variant="ghost"
-                                    size="icon"
-                                    onClick={() =>
-                                        router.delete(
-                                            destroyPriceTier.url({
-                                                event: eventId,
-                                                category: category.id,
-                                                priceTier: priceTier.id,
-                                            }),
-                                        )
-                                    }
-                                >
-                                    <Trash2 />
-                                </Button>
-                            </div>
+                                eventId={eventId}
+                                categoryId={category.id}
+                                priceTier={priceTier}
+                            />
                         ))
                     )}
 
@@ -727,6 +1103,145 @@ function CategoryCard({
                         </Button>
                     </form>
                 </div>
+            </div>
+        </div>
+    );
+}
+
+function PriceTierRow({
+    eventId,
+    categoryId,
+    priceTier,
+}: {
+    eventId: number;
+    categoryId: number;
+    priceTier: EoCategory['priceTiers'][number];
+}) {
+    const [editing, setEditing] = useState(false);
+    const form = useForm({
+        label: priceTier.label,
+        price: priceTier.price,
+        starts_on: priceTier.startsOn,
+        ends_on: priceTier.endsOn,
+    });
+
+    function submit(event: FormEvent<HTMLFormElement>) {
+        event.preventDefault();
+        form.patch(
+            updatePriceTier.url({
+                event: eventId,
+                category: categoryId,
+                priceTier: priceTier.id,
+            }),
+            {
+                preserveScroll: true,
+                onSuccess: () => setEditing(false),
+            },
+        );
+    }
+
+    if (editing) {
+        return (
+            <form
+                onSubmit={submit}
+                className="grid gap-2 rounded-md border p-3 sm:grid-cols-2"
+            >
+                <select
+                    value={form.data.label}
+                    onChange={(event) =>
+                        form.setData('label', event.target.value)
+                    }
+                    className="h-9 rounded-md border bg-transparent px-3 text-sm"
+                >
+                    <option value="early_bird">Early bird</option>
+                    <option value="normal">Normal</option>
+                </select>
+                <Input
+                    type="number"
+                    value={form.data.price}
+                    onChange={(event) =>
+                        form.setData('price', Number(event.target.value))
+                    }
+                    aria-label="Harga"
+                />
+                <Input
+                    type="date"
+                    value={form.data.starts_on}
+                    onChange={(event) =>
+                        form.setData('starts_on', event.target.value)
+                    }
+                    aria-label="Mulai berlaku"
+                />
+                <Input
+                    type="date"
+                    value={form.data.ends_on}
+                    onChange={(event) =>
+                        form.setData('ends_on', event.target.value)
+                    }
+                    aria-label="Akhir berlaku"
+                />
+                <FieldError
+                    message={
+                        form.errors.label ??
+                        form.errors.price ??
+                        form.errors.starts_on ??
+                        form.errors.ends_on
+                    }
+                />
+                <div className="flex gap-2 sm:col-span-2">
+                    <Button type="submit" size="sm" disabled={form.processing}>
+                        Simpan
+                    </Button>
+                    <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setEditing(false)}
+                    >
+                        Batal
+                    </Button>
+                </div>
+            </form>
+        );
+    }
+
+    return (
+        <div className="flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-sm">
+            <div>
+                <p className="font-medium">
+                    {priceTier.label === 'early_bird' ? 'Early bird' : 'Normal'}{' '}
+                    · {formatEventPrice(priceTier.price)}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                    {formatEventDate(priceTier.startsOn)} –{' '}
+                    {formatEventDate(priceTier.endsOn)}
+                </p>
+            </div>
+            <div className="flex gap-1">
+                <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setEditing(true)}
+                >
+                    Edit
+                </Button>
+                <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() =>
+                        router.delete(
+                            destroyPriceTier.url({
+                                event: eventId,
+                                category: categoryId,
+                                priceTier: priceTier.id,
+                            }),
+                        )
+                    }
+                >
+                    <Trash2 />
+                </Button>
             </div>
         </div>
     );

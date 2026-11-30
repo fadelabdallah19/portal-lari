@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\EventStatus;
+use App\Enums\RacepackStatus;
 use App\Enums\RegistrationStatus;
 use App\Enums\UserRole;
 use App\Mail\EventReminder;
@@ -13,7 +14,9 @@ use App\Models\Organizer;
 use App\Models\PriceTier;
 use App\Models\Registration;
 use App\Models\User;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
 /**
@@ -131,9 +134,80 @@ it('lets an organizer configure categories, prices, promos, rpc, staff, and jers
         ->and($event->jerseyStocks()->where('size', 'M')->first()->prepared)->toBe(25);
 });
 
-it('submits an event for review once a category exists', function () {
+it('updates a category and rejects duplicate names or bib prefixes', function () {
     ['organizer' => $organizer] = makeVerifiedOrganizer();
     $event = makeOrganizerEvent($organizer);
+    $fiveK = Distance::factory()->create(['code' => '5K', 'km' => 5]);
+    $tenK = Distance::factory()->create(['code' => '10K', 'km' => 10]);
+    $category = Category::factory()->for($event)->create([
+        'distance_id' => $fiveK->id,
+        'name' => '5K Umum',
+        'bib_prefix' => '5',
+    ]);
+    $other = Category::factory()->for($event)->create([
+        'distance_id' => $tenK->id,
+        'name' => '10K Umum',
+        'bib_prefix' => '10',
+    ]);
+
+    $this->actingAs($organizer)
+        ->patch(route('eo.categories.update', [$event, $category]), [
+            'distance_id' => $tenK->id,
+            'name' => '5K Pelajar',
+            'bib_prefix' => '5P',
+            'quota' => 75,
+            'min_age' => 13,
+            'cutoff_minutes' => 90,
+        ])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    $category->refresh();
+
+    expect($category->name)->toBe('5K Pelajar')
+        ->and($category->bib_prefix)->toBe('5P')
+        ->and($category->distance_id)->toBe($tenK->id)
+        ->and($category->quota)->toBe(75)
+        ->and($category->min_age)->toBe(13)
+        ->and($category->cutoff_minutes)->toBe(90);
+
+    $this->actingAs($organizer)
+        ->patch(route('eo.categories.update', [$event, $category]), [
+            'distance_id' => $tenK->id,
+            'name' => $other->name,
+            'bib_prefix' => '5P',
+            'quota' => 75,
+            'min_age' => 13,
+            'cutoff_minutes' => 90,
+        ])
+        ->assertSessionHasErrors('name');
+
+    $this->actingAs($organizer)
+        ->patch(route('eo.categories.update', [$event, $category]), [
+            'distance_id' => $tenK->id,
+            'name' => '5K Pelajar',
+            'bib_prefix' => $other->bib_prefix,
+            'quota' => 75,
+            'min_age' => 13,
+            'cutoff_minutes' => 90,
+        ])
+        ->assertSessionHasErrors('bib_prefix');
+
+    expect($category->refresh()->name)->toBe('5K Pelajar');
+});
+
+it('submits an event for review once a category exists', function () {
+    Storage::fake('local');
+    ['organizer' => $organizer] = makeVerifiedOrganizer();
+    $event = makeOrganizerEvent($organizer);
+
+    $this->actingAs($organizer)
+        ->patch(route('eo.events.update', $event), [
+            'gpx_file' => UploadedFile::fake()->create('route.gpx', 10, 'application/gpx+xml'),
+            'permit_file' => UploadedFile::fake()->create('permit.pdf', 10, 'application/pdf'),
+            'medical_plan_file' => UploadedFile::fake()->create('medical.pdf', 10, 'application/pdf'),
+        ])
+        ->assertRedirect();
 
     $this->actingAs($organizer)
         ->post(route('eo.events.submit', $event))
@@ -200,6 +274,42 @@ it('shows the race pack dashboard and sends reminders', function () {
         ->assertRedirect();
 
     Mail::assertSent(EventReminder::class, 1);
+});
+
+it('tracks race pack preparation in order and leaves collection to RPC staff', function () {
+    ['organizer' => $organizer] = makeVerifiedOrganizer();
+    $event = makeOrganizerEvent($organizer);
+    $category = Category::factory()->for($event)->create();
+    $registration = Registration::factory()->for($event)->for($category)->paid()->create();
+
+    $this->actingAs($organizer)
+        ->patch(route('eo.racepack-status.update', [$event, $registration]), ['status' => 'ready'])
+        ->assertUnprocessable();
+
+    $this->actingAs($organizer)
+        ->patch(route('eo.racepack-status.update', [$event, $registration]), ['status' => 'prepared'])
+        ->assertRedirect();
+
+    $this->actingAs($organizer)
+        ->patch(route('eo.racepack-status.update', [$event, $registration]), ['status' => 'ready'])
+        ->assertRedirect();
+
+    expect($registration->refresh()->racepack_status)->toBe(RacepackStatus::Ready);
+});
+
+it('shows the admin review note on the organizer event page', function () {
+    ['organizer' => $organizer] = makeVerifiedOrganizer();
+    $event = makeOrganizerEvent($organizer, [
+        'status' => EventStatus::Revision,
+        'review_note' => 'Mohon lengkapi rute dan kuota.',
+    ]);
+
+    $this->actingAs($organizer)
+        ->get(route('eo.events.show', $event))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('eo/events/show')
+            ->where('event.reviewNote', 'Mohon lengkapi rute dan kuota.'));
 });
 
 it('forbids runners from entering the organizer panel', function () {

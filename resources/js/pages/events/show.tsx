@@ -27,7 +27,10 @@ import {
     quotaPercentage,
 } from '@/lib/events';
 import { cn } from '@/lib/utils';
-import { index as eventsIndex } from '@/routes/events';
+import {
+    index as eventsIndex,
+    routeFile as publicRouteFile,
+} from '@/routes/events';
 import { create as checkoutCreate } from '@/routes/events/checkout';
 import type { EventCategoryDetail, EventDetail } from '@/types';
 
@@ -132,6 +135,21 @@ export default function EventShow({ event }: Props) {
                     </section>
 
                     <section>
+                        <h2 className="text-xl font-semibold">Jadwal hari H</h2>
+                        {event.daySchedule ? (
+                            <Card className="mt-4">
+                                <CardContent className="py-5 text-sm whitespace-pre-wrap">
+                                    {event.daySchedule}
+                                </CardContent>
+                            </Card>
+                        ) : (
+                            <p className="mt-2 text-sm text-muted-foreground">
+                                Jadwal hari H belum diumumkan.
+                            </p>
+                        )}
+                    </section>
+
+                    <section>
                         <h2 className="text-xl font-semibold">
                             Jadwal pengambilan race pack
                         </h2>
@@ -231,13 +249,27 @@ export default function EventShow({ event }: Props) {
                                     </p>
                                     <p className="mt-1 flex items-center gap-2 font-medium">
                                         <Route className="size-4" />
-                                        {event.gpxPath
-                                            ? 'File GPX tersedia'
-                                            : 'Peta rute diumumkan menjelang hari H'}
+                                        {event.routeFileAvailable ? (
+                                            <a
+                                                href={publicRouteFile.url(
+                                                    event.slug,
+                                                )}
+                                                className="underline"
+                                            >
+                                                Unduh file GPX
+                                            </a>
+                                        ) : (
+                                            'Peta rute diumumkan menjelang hari H'
+                                        )}
                                     </p>
                                 </div>
                             </CardContent>
                         </Card>
+                        {event.routeCoordinates.length > 1 && (
+                            <RoutePreview
+                                coordinates={event.routeCoordinates}
+                            />
+                        )}
                     </section>
                 </div>
 
@@ -326,6 +358,53 @@ export default function EventShow({ event }: Props) {
                 </aside>
             </div>
         </>
+    );
+}
+
+function RoutePreview({
+    coordinates,
+}: {
+    coordinates: EventDetail['routeCoordinates'];
+}) {
+    const latitudes = coordinates.map((point) => point.latitude);
+    const longitudes = coordinates.map((point) => point.longitude);
+    const minLatitude = Math.min(...latitudes);
+    const maxLatitude = Math.max(...latitudes);
+    const minLongitude = Math.min(...longitudes);
+    const maxLongitude = Math.max(...longitudes);
+    const latitudeRange = maxLatitude - minLatitude || 0.0001;
+    const longitudeRange = maxLongitude - minLongitude || 0.0001;
+    const points = coordinates
+        .map(
+            (point) =>
+                `${5 + ((point.longitude - minLongitude) / longitudeRange) * 90},${95 - ((point.latitude - minLatitude) / latitudeRange) * 90}`,
+        )
+        .join(' ');
+
+    return (
+        <Card className="mt-4 overflow-hidden">
+            <CardContent className="p-3">
+                <svg
+                    viewBox="0 0 100 100"
+                    role="img"
+                    aria-label="Pratinjau jalur GPX"
+                    className="h-64 w-full rounded-md bg-muted/40"
+                >
+                    <polyline
+                        points={points}
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="text-primary"
+                    />
+                </svg>
+                <p className="mt-2 text-xs text-muted-foreground">
+                    Pratinjau jalur dari file GPX.
+                </p>
+            </CardContent>
+        </Card>
     );
 }
 

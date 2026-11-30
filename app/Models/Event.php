@@ -31,6 +31,9 @@ use Illuminate\Support\Carbon;
  * @property EventStatus $status
  * @property string $qr_secret
  * @property Carbon|null $published_at
+ * @property string|null $review_note
+ * @property array<string, string>|null $documents
+ * @property string|null $day_schedule
  * @property int $paid_registrations_count
  * @property int $pending_registrations_count
  * @property int $handovers_count
@@ -52,12 +55,15 @@ use Illuminate\Support\Carbon;
     'slug',
     'name',
     'description',
+    'day_schedule',
     'start_at',
     'registration_close',
     'venue',
     'gpx_path',
+    'documents',
     'status',
     'published_at',
+    'review_note',
 ])]
 #[Hidden(['qr_secret'])]
 class Event extends Model
@@ -72,6 +78,7 @@ class Event extends Model
             'start_at' => 'datetime',
             'registration_close' => 'date',
             'published_at' => 'datetime',
+            'documents' => 'array',
         ];
     }
 

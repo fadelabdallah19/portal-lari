@@ -40,7 +40,6 @@ export default function EoEventsIndex({ events, cities, canCreate }: Props) {
         start_at: '',
         registration_close: '',
         venue: '',
-        gpx_path: '',
     });
 
     function submit(event: FormEvent<HTMLFormElement>) {

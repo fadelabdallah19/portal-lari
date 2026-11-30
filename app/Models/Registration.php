@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\RacepackStatus;
 use App\Enums\RegistrationStatus;
 use Database\Factories\RegistrationFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -26,6 +27,7 @@ use Illuminate\Support\Carbon;
  * @property int|null $finish_time_seconds
  * @property int|null $finish_rank
  * @property RegistrationStatus $status
+ * @property RacepackStatus $racepack_status
  * @property int $price
  * @property string|null $proxy_name
  * @property Carbon|null $waiver_accepted_at
@@ -50,6 +52,7 @@ use Illuminate\Support\Carbon;
     'finish_time_seconds',
     'finish_rank',
     'status',
+    'racepack_status',
     'price',
     'proxy_name',
     'waiver_accepted_at',
@@ -63,6 +66,7 @@ class Registration extends Model
     {
         return [
             'status' => RegistrationStatus::class,
+            'racepack_status' => RacepackStatus::class,
             'birth_date' => 'date',
             'waiver_accepted_at' => 'datetime',
         ];

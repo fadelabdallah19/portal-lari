@@ -35,6 +35,7 @@ function makeCheckoutContext(array $categoryAttributes = []): array
         'ends_on' => now()->addMonth()->toDateString(),
     ]);
     JerseySize::factory()->create(['size' => 'M']);
+    JerseyStock::factory()->for($event)->create(['size' => 'M', 'prepared' => 100]);
 
     return compact('event', 'category', 'user');
 }
@@ -179,10 +180,34 @@ it('rejects participants below the category minimum age', function () {
 
 it('rejects checkout when jersey stock is insufficient', function () {
     ['event' => $event, 'category' => $category, 'user' => $user] = makeCheckoutContext();
-    JerseyStock::factory()->for($event)->create(['size' => 'M', 'prepared' => 0]);
+    JerseyStock::query()
+        ->where('event_id', $event->id)
+        ->where('size', 'M')
+        ->update(['prepared' => 0]);
 
     $this->actingAs($user)
         ->post(route('events.checkout.store', $event->slug), checkoutPayload($category))
+        ->assertSessionHasErrors('participants');
+
+    expect(Order::query()->count())->toBe(0);
+});
+
+it('rejects checkout when jersey stock is not configured', function () {
+    ['event' => $event, 'category' => $category, 'user' => $user] = makeCheckoutContext();
+    JerseySize::factory()->create(['size' => 'XL']);
+
+    $this->actingAs($user)
+        ->post(route('events.checkout.store', $event->slug), checkoutPayload($category, [
+            'participants' => [
+                [
+                    'name' => 'Pelari XL',
+                    'email' => 'xl@example.test',
+                    'birth_date' => now()->subYears(25)->toDateString(),
+                    'jersey_size' => 'XL',
+                    'waiver' => true,
+                ],
+            ],
+        ]))
         ->assertSessionHasErrors('participants');
 
     expect(Order::query()->count())->toBe(0);

@@ -123,6 +123,38 @@ export default function AdminEvents({ events, filters, statuses }: Props) {
                                     </div>
                                 </CardHeader>
                                 <CardContent>
+                                    <div className="mb-4 flex flex-wrap gap-3 text-sm">
+                                        {(
+                                            [
+                                                ['gpx', 'File GPX'],
+                                                ['permit', 'Izin keramaian'],
+                                                [
+                                                    'medicalPlan',
+                                                    'Rencana medis',
+                                                ],
+                                            ] as const
+                                        ).map(([key, label]) =>
+                                            event.documents[key] ? (
+                                                <a
+                                                    key={key}
+                                                    href={
+                                                        event.documents[key] ??
+                                                        undefined
+                                                    }
+                                                    className="text-primary underline-offset-4 hover:underline"
+                                                >
+                                                    {label}
+                                                </a>
+                                            ) : (
+                                                <span
+                                                    key={key}
+                                                    className="text-muted-foreground"
+                                                >
+                                                    {label} belum ada
+                                                </span>
+                                            ),
+                                        )}
+                                    </div>
                                     <div className="flex flex-wrap items-center gap-2">
                                         <select
                                             value={event.status}

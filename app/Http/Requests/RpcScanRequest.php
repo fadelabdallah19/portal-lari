@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Validation\Validator;
 
 class RpcScanRequest extends FormRequest
 {
@@ -18,8 +19,20 @@ class RpcScanRequest extends FormRequest
     {
         return [
             'event_id' => ['required', 'integer', 'exists:events,id'],
-            'qr_payload' => ['required', 'string', 'max:500'],
+            'qr_payload' => ['nullable', 'string', 'max:500'],
+            'lookup' => ['nullable', 'string', 'max:120'],
             'desk' => ['nullable', 'string', 'max:50'],
+        ];
+    }
+
+    public function after(): array
+    {
+        return [
+            function (Validator $validator): void {
+                if (blank($this->input('qr_payload')) && blank($this->input('lookup'))) {
+                    $validator->errors()->add('qr_payload', 'Pindai QR atau masukkan BIB/nama peserta.');
+                }
+            },
         ];
     }
 }
