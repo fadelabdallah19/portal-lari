@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\UserRole;
+use App\Models\Organizer;
 use App\Models\User;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -63,6 +64,21 @@ it('does not let an admin change their own role', function () {
         ->assertSessionHasErrors('role');
 
     expect($admin->refresh()->role)->toBe(UserRole::Admin);
+});
+
+it('does not let an admin change an organizer role directly', function () {
+    $admin = makeAdminUser();
+    $organizer = User::factory()->create();
+    $organizer->forceFill(['role' => UserRole::Organizer])->save();
+    Organizer::factory()->for($organizer)->create();
+
+    $this->actingAs($admin)
+        ->from(route('admin.users.index'))
+        ->patch(route('admin.users.update', $organizer), ['role' => 'runner'])
+        ->assertRedirect(route('admin.users.index'))
+        ->assertSessionHasErrors('role');
+
+    expect($organizer->refresh()->role)->toBe(UserRole::Organizer);
 });
 
 it('rejects assigning the organizer role directly', function () {

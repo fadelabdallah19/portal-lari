@@ -69,6 +69,9 @@ it('shows the checkout page for a published event', function () {
             ->component('events/checkout')
             ->where('event.slug', $event->slug)
             ->has('event.categories', 1)
+            ->has('jerseySizes', 1)
+            ->where('jerseySizes.0.size', 'M')
+            ->where('jerseySizes.0.remaining', 100)
             ->where('runner.email', $user->email));
 });
 

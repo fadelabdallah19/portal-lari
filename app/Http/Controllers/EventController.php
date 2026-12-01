@@ -133,7 +133,7 @@ class EventController extends Controller
                 'venue' => $event->venue,
                 'gpxPath' => $event->gpx_path,
                 'daySchedule' => $event->day_schedule,
-                'routeFileAvailable' => isset($event->documents['gpx']),
+                'routeFileAvailable' => $this->gpxPath($event) !== null,
                 'routeCoordinates' => $this->routeCoordinates($event),
                 'city' => $event->city->name,
                 'organizer' => $event->organizer->name,
@@ -168,8 +168,8 @@ class EventController extends Controller
         $event->loadMissing('organizer');
         abort_unless($event->status === EventStatus::Published && $event->organizer->status === OrganizerStatus::Verified, 404);
 
-        $path = $event->documents['gpx'] ?? null;
-        abort_unless(is_string($path), 404);
+        $path = $this->gpxPath($event);
+        abort_if($path === null, 404);
 
         $disk = Storage::disk('local');
         abort_unless($disk->exists($path), 404);
@@ -177,11 +177,18 @@ class EventController extends Controller
         return response()->download($disk->path($path), $event->slug.'.gpx');
     }
 
+    private function gpxPath(Event $event): ?string
+    {
+        $path = $event->documents['gpx'] ?? $event->gpx_path;
+
+        return is_string($path) && $path !== '' ? $path : null;
+    }
+
     /** @return array<int, array{latitude: float, longitude: float}> */
     private function routeCoordinates(Event $event): array
     {
-        $path = $event->documents['gpx'] ?? null;
-        if (! is_string($path)) {
+        $path = $this->gpxPath($event);
+        if ($path === null) {
             return [];
         }
 

@@ -30,16 +30,39 @@ type Participant = {
     waiver: boolean;
 };
 
+type JerseyOption = {
+    size: string;
+    remaining: number;
+};
+
 type Props = {
     event: CheckoutEvent;
     runner: RunnerProfile;
-    jerseySizes: string[];
+    jerseySizes: JerseyOption[];
 };
 
 export default function EventCheckout({ event, runner, jerseySizes }: Props) {
     const firstCategory =
         event.categories.find((category) => category.remainingQuota > 0) ??
         event.categories[0];
+    const canRegister =
+        event.status.value === 'open' || event.status.value === 'early_bird';
+    const hasAvailableCategory = event.categories.some(
+        (category) => category.remainingQuota > 0,
+    );
+    const hasAvailableJerseyStock = jerseySizes.some(
+        (option) => option.remaining > 0,
+    );
+    const canSubmit =
+        canRegister && hasAvailableCategory && hasAvailableJerseyStock;
+    const defaultJerseySize =
+        jerseySizes.find(
+            (option) =>
+                option.size === runner.jerseySize && option.remaining > 0,
+        )?.size ??
+        jerseySizes.find((option) => option.remaining > 0)?.size ??
+        jerseySizes[0]?.size ??
+        'M';
 
     const form = useForm({
         category_id: firstCategory?.id ?? 0,
@@ -51,7 +74,7 @@ export default function EventCheckout({ event, runner, jerseySizes }: Props) {
                 name: runner.name,
                 email: runner.email,
                 birth_date: runner.birthDate ?? '',
-                jersey_size: runner.jerseySize ?? jerseySizes[0] ?? 'M',
+                jersey_size: defaultJerseySize,
                 waiver: false,
             },
         ] satisfies Participant[],
@@ -86,7 +109,7 @@ export default function EventCheckout({ event, runner, jerseySizes }: Props) {
                 name: '',
                 email: '',
                 birth_date: '',
-                jersey_size: runner.jerseySize ?? jerseySizes[0] ?? 'M',
+                jersey_size: defaultJerseySize,
                 waiver: false,
             },
         ]);
@@ -363,9 +386,16 @@ export default function EventCheckout({ event, runner, jerseySizes }: Props) {
                                             }
                                             className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
                                         >
-                                            {jerseySizes.map((size) => (
-                                                <option key={size} value={size}>
-                                                    {size}
+                                            {jerseySizes.map((option) => (
+                                                <option
+                                                    key={option.size}
+                                                    value={option.size}
+                                                    disabled={
+                                                        option.remaining <= 0
+                                                    }
+                                                >
+                                                    {option.size} · sisa{' '}
+                                                    {option.remaining}
                                                 </option>
                                             ))}
                                         </select>
@@ -476,6 +506,22 @@ export default function EventCheckout({ event, runner, jerseySizes }: Props) {
                                 order dibuat.
                             </p>
 
+                            {!canRegister && (
+                                <p className="text-sm text-destructive">
+                                    Status event: {event.status.label}.
+                                    Pendaftaran tidak tersedia.
+                                </p>
+                            )}
+                            {canRegister && !hasAvailableCategory && (
+                                <p className="text-sm text-destructive">
+                                    Semua kategori sudah penuh.
+                                </p>
+                            )}
+                            {canRegister && !hasAvailableJerseyStock && (
+                                <p className="text-sm text-destructive">
+                                    Stok jersey belum tersedia untuk event ini.
+                                </p>
+                            )}
                             {fieldErrors.event && (
                                 <p className="text-sm text-destructive">
                                     {fieldErrors.event}
@@ -491,12 +537,18 @@ export default function EventCheckout({ event, runner, jerseySizes }: Props) {
                                 type="submit"
                                 className="w-full"
                                 size="lg"
-                                disabled={form.processing}
+                                disabled={form.processing || !canSubmit}
                             >
                                 <Ticket />
                                 {form.processing
                                     ? 'Membuat order...'
-                                    : 'Lanjut ke pembayaran'}
+                                    : !canRegister
+                                      ? 'Pendaftaran tidak tersedia'
+                                      : !hasAvailableCategory
+                                        ? 'Kuota penuh'
+                                        : !hasAvailableJerseyStock
+                                          ? 'Stok jersey habis'
+                                          : 'Lanjut ke pembayaran'}
                             </Button>
                             <p className="flex items-start gap-2 text-xs text-muted-foreground">
                                 <ShieldCheck className="mt-0.5 size-4 shrink-0" />

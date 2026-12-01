@@ -59,6 +59,64 @@ it('creates a pending organizer profile and promotes the runner', function () {
     ]);
 });
 
+it('lets an organizer with revision status update and resubmit the application', function () {
+    Storage::fake('local');
+    $user = User::factory()->create();
+    $user->forceFill(['role' => UserRole::Organizer])->save();
+    $organizer = Organizer::factory()->for($user)->create([
+        'name' => 'Komunitas Lama',
+        'status' => OrganizerStatus::Revision,
+        'review_note' => 'NPWP kurang jelas.',
+        'documents' => [
+            ['label' => 'SK/akta komunitas', 'path' => 'organizer-documents/community.pdf'],
+            ['label' => 'NPWP', 'path' => 'organizer-documents/tax.pdf'],
+            ['label' => 'KTP penanggung jawab', 'path' => 'organizer-documents/identity.pdf'],
+        ],
+    ]);
+
+    foreach (['community.pdf', 'tax.pdf', 'identity.pdf'] as $file) {
+        Storage::disk('local')->put('organizer-documents/'.$file, 'old');
+    }
+
+    $this->actingAs($user)
+        ->get(route('organizer.apply'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('organizer/apply')
+            ->where('organizer.name', 'Komunitas Lama')
+            ->where('organizer.status', 'revision')
+            ->where('organizer.reviewNote', 'NPWP kurang jelas.'));
+
+    $this->actingAs($user)
+        ->post(route('organizer.apply.store'), [
+            'name' => 'Komunitas Baru',
+            'document_url' => 'https://example.test/proposal-baru.pdf',
+            'tax_document' => UploadedFile::fake()->create('npwp-baru.pdf', 100, 'application/pdf'),
+        ])
+        ->assertRedirect(route('eo.events.index'));
+
+    $organizer->refresh();
+    $documents = collect($organizer->documents);
+    $taxDocument = $documents->firstWhere('label', 'NPWP');
+
+    expect($organizer->name)->toBe('Komunitas Baru')
+        ->and($organizer->status)->toBe(OrganizerStatus::Pending)
+        ->and($organizer->review_note)->toBeNull()
+        ->and($organizer->verified_at)->toBeNull()
+        ->and($organizer->documents)->toHaveCount(4)
+        ->and($documents->firstWhere('label', 'SK/akta komunitas')['path'])->toBe('organizer-documents/community.pdf')
+        ->and($taxDocument['path'])->not->toBe('organizer-documents/tax.pdf')
+        ->and($documents->firstWhere('label', 'Dokumen tambahan')['url'])->toBe('https://example.test/proposal-baru.pdf');
+
+    Storage::disk('local')->assertMissing('organizer-documents/tax.pdf');
+    Storage::disk('local')->assertExists($taxDocument['path']);
+
+    $this->assertDatabaseHas('audit_logs', [
+        'action' => 'organizer.resubmitted',
+        'user_id' => $user->id,
+    ]);
+});
+
 it('rejects non-http document links', function () {
     $runner = User::factory()->create();
 

@@ -52,6 +52,12 @@ class UserController extends Controller
             ]);
         }
 
+        if ($user->organizer()->exists()) {
+            return back()->withErrors([
+                'role' => 'Role organizer dikelola melalui status verifikasi penyelenggara.',
+            ]);
+        }
+
         $role = UserRole::from($request->validated('role'));
 
         $user->forceFill(['role' => $role])->save();

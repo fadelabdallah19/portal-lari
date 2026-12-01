@@ -6,11 +6,13 @@ use App\Actions\Checkout\CreateOrder;
 use App\Actions\Events\ResolveEventStatus;
 use App\Enums\EventStatus;
 use App\Enums\OrganizerStatus;
+use App\Enums\RegistrationStatus;
 use App\Http\Requests\CheckoutRequest;
 use App\Models\Category;
 use App\Models\Event;
 use App\Models\JerseySize;
 use App\Models\PriceTier;
+use App\Models\Registration;
 use App\Models\RpcSlot;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -37,6 +39,7 @@ class CheckoutController extends Controller
             'rpcSlots' => fn ($query) => $query
                 ->withCount('activeRegistrations')
                 ->orderBy('start_at'),
+            'jerseyStocks',
         ]);
 
         $today = Carbon::now()->startOfDay();
@@ -44,6 +47,14 @@ class CheckoutController extends Controller
             fn (Category $category) => max(0, $category->quota - $category->active_registrations_count),
         );
         $status = $resolveEventStatus->handle($event, $remainingQuota);
+
+        $preparedJerseyStock = $event->jerseyStocks->pluck('prepared', 'size');
+        $usedJerseyStock = Registration::query()
+            ->where('event_id', $event->id)
+            ->whereIn('status', [RegistrationStatus::Pending, RegistrationStatus::Paid])
+            ->selectRaw('jersey_size, COUNT(*) as aggregate')
+            ->groupBy('jersey_size')
+            ->pluck('aggregate', 'jersey_size');
 
         return Inertia::render('events/checkout', [
             'event' => [
@@ -91,7 +102,16 @@ class CheckoutController extends Controller
                 'emergencyName' => $request->user()->emergency_name,
                 'emergencyPhone' => $request->user()->emergency_phone,
             ],
-            'jerseySizes' => JerseySize::query()->orderBy('sort_order')->orderBy('size')->pluck('size'),
+            'jerseySizes' => JerseySize::query()
+                ->orderBy('sort_order')
+                ->orderBy('size')
+                ->pluck('size')
+                ->map(fn (string $size): array => [
+                    'size' => $size,
+                    'remaining' => max(0, (int) ($preparedJerseyStock[$size] ?? 0) - (int) ($usedJerseyStock[$size] ?? 0)),
+                ])
+                ->values()
+                ->all(),
         ]);
     }
 

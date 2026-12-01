@@ -42,7 +42,6 @@ use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
-use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Gate;
@@ -51,6 +50,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class EventController extends Controller
 {
@@ -92,6 +92,8 @@ class EventController extends Controller
             'events' => $events,
             'cities' => City::query()->orderBy('name')->get(['id', 'name']),
             'canCreate' => Gate::allows('create', Event::class),
+            'organizerStatus' => $user->organizer?->status->value,
+            'organizerReviewNote' => $user->organizer?->review_note,
         ]);
     }
 
@@ -117,13 +119,6 @@ class EventController extends Controller
         $event->status = EventStatus::Draft;
         $event->qr_secret = Str::random(64);
         $event->save();
-
-        JerseySize::query()->pluck('size')->each(fn (string $size) => JerseyStock::query()->firstOrCreate([
-            'event_id' => $event->id,
-            'size' => $size,
-        ], [
-            'prepared' => 0,
-        ]));
 
         $logAudit->handle($request->user(), 'event.created', $event, ['slug' => $slug]);
 
@@ -157,31 +152,39 @@ class EventController extends Controller
         $revenue = (int) $event->registrations()
             ->where('status', RegistrationStatus::Paid)
             ->sum('price');
-        $revenueByCategory = $event->registrations()
-            ->where('registrations.status', RegistrationStatus::Paid)
-            ->join('categories', 'categories.id', '=', 'registrations.category_id')
-            ->selectRaw('categories.name as category, SUM(registrations.price) as revenue')
-            ->groupBy('categories.name')
-            ->orderBy('categories.name')
-            ->get()
-            ->map(fn ($row): array => ['category' => $row->category, 'revenue' => (int) $row->revenue])
-            ->all();
-        $revenueByMethod = Payment::query()
-            ->where('status', PaymentStatus::Paid)
-            ->whereHas('order.registrations', fn ($query) => $query->where('event_id', $event->id))
-            ->selectRaw("COALESCE(NULLIF(method, ''), 'Tidak diketahui') as method, SUM(amount) as revenue")
-            ->groupBy('method')
-            ->orderBy('method')
-            ->get()
-            ->map(fn (Payment $payment): array => ['method' => $payment->method ?: 'Tidak diketahui', 'revenue' => (int) $payment->revenue])
-            ->all();
+        $revenueByCategory = collect(
+            $event->registrations()
+                ->where('registrations.status', RegistrationStatus::Paid)
+                ->join('categories', 'categories.id', '=', 'registrations.category_id')
+                ->selectRaw('categories.name as category, SUM(registrations.price) as revenue')
+                ->groupBy('categories.name')
+                ->orderBy('categories.name')
+                ->get()
+                ->toArray()
+        )->map(fn (array $row): array => [
+            'category' => (string) $row['category'],
+            'revenue' => (int) $row['revenue'],
+        ])->all();
+        $revenueByMethod = collect(
+            Payment::query()
+                ->where('status', PaymentStatus::Paid)
+                ->whereHas('order.registrations', fn ($query) => $query->where('event_id', $event->id))
+                ->selectRaw("COALESCE(NULLIF(method, ''), 'Tidak diketahui') as method, SUM(amount) as revenue")
+                ->groupBy('method')
+                ->orderBy('method')
+                ->get()
+                ->toArray()
+        )->map(fn (array $row): array => [
+            'method' => (string) ($row['method'] ?: 'Tidak diketahui'),
+            'revenue' => (int) $row['revenue'],
+        ])->all();
         $handovers = Handover::query()
             ->whereHas('registration', fn ($query) => $query->where('event_id', $event->id))
             ->count();
 
         $jerseyStocks = $event->jerseyStocks->map(function (JerseyStock $stock) use ($event): array {
             $issued = $event->registrations()
-                ->where('status', RegistrationStatus::Paid)
+                ->whereIn('status', [RegistrationStatus::Pending, RegistrationStatus::Paid])
                 ->where('jersey_size', $stock->size)
                 ->count();
 
@@ -279,15 +282,19 @@ class EventController extends Controller
                     ->latest()
                     ->limit(10)
                     ->get(['id', 'category_id', 'subject', 'recipient_count', 'created_at'])
-                    ->map(fn (EventAnnouncement $announcement): array => [
-                        'id' => $announcement->id,
-                        'category' => $announcement->category_id === null
-                            ? 'Semua peserta'
-                            : ($event->categories->firstWhere('id', $announcement->category_id)?->name ?? 'Kategori'),
-                        'subject' => $announcement->subject,
-                        'recipientCount' => $announcement->recipient_count,
-                        'createdAt' => $announcement->created_at?->toIso8601String(),
-                    ])->all(),
+                    ->map(function (EventAnnouncement $announcement) use ($event): array {
+                        $category = $event->categories->firstWhere('id', $announcement->category_id);
+
+                        return [
+                            'id' => $announcement->id,
+                            'category' => $announcement->category_id === null
+                                ? 'Semua peserta'
+                                : ($category instanceof Category ? $category->name : 'Kategori'),
+                            'subject' => $announcement->subject,
+                            'recipientCount' => $announcement->recipient_count,
+                            'createdAt' => $announcement->created_at?->toIso8601String(),
+                        ];
+                    })->all(),
             ],
             'cities' => City::query()->orderBy('name')->get(['id', 'name']),
             'distances' => Distance::query()->orderBy('km')->get(['id', 'code', 'km']),
@@ -584,6 +591,8 @@ class EventController extends Controller
             'Jersey',
             'RPC',
             'Status',
+            'Waktu Finis',
+            'Peringkat',
             'Waktu Ambil',
             'Penerima',
         ]);
@@ -597,6 +606,8 @@ class EventController extends Controller
                 $registration->jersey_size,
                 $registration->rpcSlot?->location,
                 $registration->status->value,
+                $this->formatFinishTime($registration->finish_time_seconds),
+                $registration->finish_rank,
                 $registration->handover?->handed_at->toDateTimeString(),
                 $registration->handover?->receiver_name,
             ]);
@@ -610,6 +621,20 @@ class EventController extends Controller
             'Content-Type' => 'text/csv; charset=UTF-8',
             'Content-Disposition' => 'attachment; filename="participants-'.$event->slug.'.csv"',
         ]);
+    }
+
+    private function formatFinishTime(?int $seconds): ?string
+    {
+        if ($seconds === null) {
+            return null;
+        }
+
+        return sprintf(
+            '%02d:%02d:%02d',
+            intdiv($seconds, 3600),
+            intdiv($seconds % 3600, 60),
+            $seconds % 60,
+        );
     }
 
     public function racepack(Event $event): InertiaResponse
@@ -641,7 +666,7 @@ class EventController extends Controller
                 'handedOverAt' => $registration->handover?->handed_at?->toIso8601String(),
                 'receiverName' => $registration->handover?->receiver_name,
                 'proofAvailable' => $registration->handover?->proof_path !== null,
-                'itemsChecked' => $registration->handover?->items_checked ?? [],
+                'itemsChecked' => $registration->handover->items_checked ?? [],
                 'racepackStatus' => $registration->racepack_status->value,
             ])->values()->all(),
             'stats' => [
@@ -676,7 +701,7 @@ class EventController extends Controller
         return back();
     }
 
-    public function handoverProof(Event $event, Handover $handover): HttpResponse
+    public function handoverProof(Event $event, Handover $handover): BinaryFileResponse
     {
         Gate::authorize('view', $event);
         abort_unless($handover->registration()->where('event_id', $event->id)->exists(), 404);
@@ -735,7 +760,12 @@ class EventController extends Controller
             'recipient_count' => $recipients->count(),
         ]);
 
-        return back()->with('status', "Pengumuman dikirim ke {$recipients->count()} alamat email.");
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => "Pengumuman dikirim ke {$recipients->count()} alamat email.",
+        ]);
+
+        return back();
     }
 
     public function importResults(
@@ -753,6 +783,11 @@ class EventController extends Controller
             'imported_count' => $importedCount,
         ]);
 
-        return back()->with('status', "{$importedCount} hasil peserta berhasil diimpor.");
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => "{$importedCount} hasil peserta berhasil diimpor.",
+        ]);
+
+        return back();
     }
 }

@@ -1,5 +1,11 @@
 import { Head, Link, useForm } from '@inertiajs/react';
-import { ArrowLeft, Building2, ShieldCheck, Store } from 'lucide-react';
+import {
+    AlertCircle,
+    ArrowLeft,
+    Building2,
+    ShieldCheck,
+    Store,
+} from 'lucide-react';
 import type { FormEvent } from 'react';
 import InputError from '@/components/input-error';
 import { Button } from '@/components/ui/button';
@@ -15,10 +21,20 @@ import { Label } from '@/components/ui/label';
 import { index as eventsIndex } from '@/routes/events';
 import { store } from '@/routes/organizer/apply';
 
-export default function OrganizerApply() {
+type Props = {
+    organizer?: {
+        name: string;
+        status: string;
+        reviewNote: string | null;
+        documentUrl: string | null;
+    } | null;
+};
+
+export default function OrganizerApply({ organizer = null }: Props) {
+    const isRevision = organizer?.status === 'revision';
     const form = useForm({
-        name: '',
-        document_url: '',
+        name: organizer?.name ?? '',
+        document_url: organizer?.documentUrl ?? '',
         community_document: null as File | null,
         tax_document: null as File | null,
         identity_document: null as File | null,
@@ -48,14 +64,26 @@ export default function OrganizerApply() {
                         Program organizer
                     </p>
                     <h1 className="mt-2 text-3xl font-bold tracking-tight">
-                        Ajukan komunitasmu sebagai organizer
+                        {isRevision
+                            ? 'Perbarui pengajuan organizer'
+                            : 'Ajukan komunitasmu sebagai organizer'}
                     </h1>
                     <p className="mt-2 max-w-2xl text-muted-foreground">
-                        Setelah pengajuan dikirim, admin akan memverifikasi
-                        profil organizer. Kamu baru bisa membuat event setelah
-                        profil disetujui.
+                        {isRevision
+                            ? 'Admin meminta perbaikan pada pengajuanmu. Perbarui data atau dokumen yang diperlukan, lalu kirim ulang untuk direview.'
+                            : 'Setelah pengajuan dikirim, admin akan memverifikasi profil organizer. Kamu baru bisa membuat event setelah profil disetujui.'}
                     </p>
                 </div>
+
+                {isRevision && organizer?.reviewNote && (
+                    <div className="flex items-start gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                        <AlertCircle className="mt-0.5 size-4 shrink-0" />
+                        <div>
+                            <p className="font-medium">Catatan revisi admin</p>
+                            <p className="mt-1">{organizer.reviewNote}</p>
+                        </div>
+                    </div>
+                )}
 
                 <Card>
                     <CardHeader>
@@ -110,6 +138,12 @@ export default function OrganizerApply() {
                                             )
                                         }
                                     />
+                                    {isRevision && (
+                                        <p className="text-xs text-muted-foreground">
+                                            Kosongkan jika dokumen lama masih
+                                            digunakan.
+                                        </p>
+                                    )}
                                     <InputError message={form.errors[field]} />
                                 </div>
                             ))}
@@ -155,7 +189,9 @@ export default function OrganizerApply() {
                             >
                                 {form.processing
                                     ? 'Mengirim pengajuan...'
-                                    : 'Kirim pengajuan organizer'}
+                                    : isRevision
+                                      ? 'Kirim ulang pengajuan'
+                                      : 'Kirim pengajuan organizer'}
                             </Button>
                         </form>
                     </CardContent>

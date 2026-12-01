@@ -1,5 +1,5 @@
-import { Head, Link, useForm } from '@inertiajs/react';
-import { CalendarDays, Plus, Users } from 'lucide-react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { AlertCircle, CalendarDays, Plus, Users } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -15,12 +15,15 @@ import { Label } from '@/components/ui/label';
 import { formatEventDate, paginationLabel } from '@/lib/events';
 import { show as eventShow } from '@/routes/eo/events';
 import { store as storeEvent } from '@/routes/eo/events';
+import { apply as organizerApply } from '@/routes/organizer';
 import type { EoEventSummary, Paginated } from '@/types';
 
 type Props = {
     events: Paginated<EoEventSummary>;
     cities: Array<{ id: number; name: string }>;
     canCreate: boolean;
+    organizerStatus: string | null;
+    organizerReviewNote: string | null;
 };
 
 const statusLabels: Record<string, string> = {
@@ -32,7 +35,15 @@ const statusLabels: Record<string, string> = {
     finished: 'Selesai',
 };
 
-export default function EoEventsIndex({ events, cities, canCreate }: Props) {
+export default function EoEventsIndex({
+    events,
+    cities,
+    canCreate,
+    organizerStatus,
+    organizerReviewNote,
+}: Props) {
+    const role = usePage<{ auth: { user: { role: string } } }>().props.auth.user
+        .role;
     const form = useForm({
         name: '',
         description: '',
@@ -63,6 +74,39 @@ export default function EoEventsIndex({ events, cities, canCreate }: Props) {
                         Kelola event, kategori, kuota, peserta, dan race pack.
                     </p>
                 </div>
+
+                {organizerStatus === 'revision' && (
+                    <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                        <div className="flex items-start gap-3">
+                            <AlertCircle className="mt-0.5 size-4 shrink-0" />
+                            <div>
+                                <p className="font-medium">
+                                    Pengajuan organizer perlu diperbaiki
+                                </p>
+                                <p className="mt-1">
+                                    {organizerReviewNote ??
+                                        'Perbarui data atau dokumen pengajuan, lalu kirim ulang untuk direview admin.'}
+                                </p>
+                            </div>
+                        </div>
+                        <Button asChild size="sm" variant="outline">
+                            <Link href={organizerApply()}>
+                                Perbarui pengajuan
+                            </Link>
+                        </Button>
+                    </div>
+                )}
+
+                {organizerStatus === 'pending' && (
+                    <div className="flex items-start gap-3 rounded-lg border bg-muted/40 p-4 text-sm text-muted-foreground">
+                        <AlertCircle className="mt-0.5 size-4 shrink-0" />
+                        <p>
+                            Pengajuan organizer sedang menunggu verifikasi
+                            admin. Kamu bisa menyiapkan event setelah profil
+                            disetujui.
+                        </p>
+                    </div>
+                )}
 
                 <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
                     <div className="space-y-4">
@@ -150,8 +194,9 @@ export default function EoEventsIndex({ events, cities, canCreate }: Props) {
                         <CardContent>
                             {!canCreate ? (
                                 <p className="text-sm text-muted-foreground">
-                                    Akun penyelenggara belum terverifikasi.
-                                    Hubungi admin untuk verifikasi.
+                                    {role === 'admin'
+                                        ? 'Admin dapat mengelola event yang ada. Event baru dibuat oleh penyelenggara.'
+                                        : 'Akun penyelenggara belum terverifikasi. Hubungi admin untuk verifikasi.'}
                                 </p>
                             ) : (
                                 <form onSubmit={submit} className="space-y-3">

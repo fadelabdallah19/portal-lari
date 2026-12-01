@@ -10,6 +10,8 @@ use App\Models\Organizer;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -20,11 +22,30 @@ class OrganizerApplicationController extends Controller
         $user = $request->user();
         $this->ensureEligible($user);
 
-        if ($user->organizer()->exists()) {
+        $organizer = $user->organizer;
+        $isRevision = $organizer?->status === OrganizerStatus::Revision;
+
+        if ($organizer !== null && ! $isRevision) {
             return to_route('eo.events.index');
         }
 
-        return Inertia::render('organizer/apply');
+        $additionalDocument = $isRevision
+            ? collect($organizer->documents ?? [])->first(
+                fn (string|array $document): bool => is_array($document)
+                    && ($document['label'] ?? null) === 'Dokumen tambahan',
+            )
+            : null;
+
+        return Inertia::render('organizer/apply', [
+            'organizer' => $organizer === null ? null : [
+                'name' => $organizer->name,
+                'status' => $organizer->status->value,
+                'reviewNote' => $organizer->review_note,
+                'documentUrl' => is_array($additionalDocument)
+                    ? ($additionalDocument['url'] ?? null)
+                    : null,
+            ],
+        ]);
     }
 
     public function store(OrganizerApplicationRequest $request, LogAudit $logAudit): RedirectResponse
@@ -32,12 +53,15 @@ class OrganizerApplicationController extends Controller
         $user = $request->user();
         $this->ensureEligible($user);
 
-        if ($user->organizer()->exists()) {
+        $organizer = $user->organizer;
+        $isRevision = $organizer?->status === OrganizerStatus::Revision;
+
+        if ($organizer !== null && ! $isRevision) {
             return to_route('eo.events.index');
         }
 
         $data = $request->validated();
-        $documents = [];
+        $documents = $organizer->documents ?? [];
 
         foreach ([
             'community_document' => 'SK/akta komunitas',
@@ -45,34 +69,104 @@ class OrganizerApplicationController extends Controller
             'identity_document' => 'KTP penanggung jawab',
         ] as $field => $label) {
             $file = $request->file($field);
-            abort_unless($file !== null, 422);
-            $documents[] = [
+
+            if ($file === null) {
+                continue;
+            }
+
+            $path = $file->store('organizer-documents');
+
+            if (! is_string($path)) {
+                throw ValidationException::withMessages([
+                    $field => 'Dokumen gagal diunggah. Silakan coba lagi.',
+                ]);
+            }
+
+            $documentIndex = $this->findDocumentIndex($documents, $label);
+            $newDocument = [
                 'label' => $label,
-                'path' => $file->store('organizer-documents'),
+                'path' => $path,
             ];
+
+            if ($documentIndex === null) {
+                $documents[] = $newDocument;
+
+                continue;
+            }
+
+            $existingDocument = $documents[$documentIndex];
+            $oldPath = is_array($existingDocument)
+                ? ($existingDocument['path'] ?? null)
+                : null;
+
+            if (is_string($oldPath)) {
+                Storage::disk('local')->delete($oldPath);
+            }
+
+            $documents[$documentIndex] = $newDocument;
         }
+
+        $additionalIndex = $this->findDocumentIndex($documents, 'Dokumen tambahan');
 
         if (filled($data['document_url'] ?? null)) {
-            $documents[] = ['label' => 'Dokumen tambahan', 'url' => $data['document_url']];
+            $additionalDocument = [
+                'label' => 'Dokumen tambahan',
+                'url' => $data['document_url'],
+            ];
+
+            if ($additionalIndex === null) {
+                $documents[] = $additionalDocument;
+            } else {
+                $documents[$additionalIndex] = $additionalDocument;
+            }
+        } elseif ($additionalIndex !== null) {
+            array_splice($documents, $additionalIndex, 1);
         }
 
-        $organizer = Organizer::query()->create([
-            'user_id' => $user->id,
-            'name' => $data['name'],
-            'status' => OrganizerStatus::Pending,
-            'documents' => $documents,
-        ]);
+        if ($organizer === null) {
+            $organizer = Organizer::query()->create([
+                'user_id' => $user->id,
+                'name' => $data['name'],
+                'status' => OrganizerStatus::Pending,
+                'documents' => $documents,
+            ]);
+            $auditAction = 'organizer.applied';
+            $message = 'Pengajuan organizer berhasil dikirim. Tunggu verifikasi admin sebelum membuat event.';
+        } else {
+            $organizer->update([
+                'name' => $data['name'],
+                'status' => OrganizerStatus::Pending,
+                'documents' => $documents,
+                'review_note' => null,
+                'verified_at' => null,
+            ]);
+            $auditAction = 'organizer.resubmitted';
+            $message = 'Pengajuan organizer berhasil diperbarui. Tunggu verifikasi ulang dari admin.';
+        }
 
         $user->forceFill(['role' => UserRole::Organizer])->save();
 
-        $logAudit->handle($user, 'organizer.applied', $organizer, [
+        $logAudit->handle($user, $auditAction, $organizer, [
             'name' => $organizer->name,
         ]);
 
-        return to_route('eo.events.index')->with(
-            'status',
-            'Pengajuan organizer berhasil dikirim. Tunggu verifikasi admin sebelum membuat event.',
-        );
+        Inertia::flash('toast', ['type' => 'success', 'message' => $message]);
+
+        return to_route('eo.events.index');
+    }
+
+    /**
+     * @param  array<int, string|array{label?: string, url?: string, path?: string}>  $documents
+     */
+    private function findDocumentIndex(array $documents, string $label): ?int
+    {
+        foreach ($documents as $index => $document) {
+            if (is_array($document) && ($document['label'] ?? null) === $label) {
+                return $index;
+            }
+        }
+
+        return null;
     }
 
     private function ensureEligible(User $user): void

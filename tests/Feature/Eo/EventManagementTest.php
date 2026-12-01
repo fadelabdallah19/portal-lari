@@ -238,6 +238,8 @@ it('exports paid participants as csv', function () {
         'bib' => 'EXP-0001',
         'participant_name' => 'Peserta Export',
         'participant_email' => 'export@example.test',
+        'finish_time_seconds' => 3723,
+        'finish_rank' => 7,
     ]);
 
     $response = $this->actingAs($organizer)
@@ -247,8 +249,11 @@ it('exports paid participants as csv', function () {
 
     expect($response->getContent())
         ->toContain('BIB')
+        ->toContain('Waktu Finis')
+        ->toContain('Peringkat')
         ->toContain('EXP-0001')
-        ->toContain('Peserta Export');
+        ->toContain('Peserta Export')
+        ->toContain('01:02:03');
 });
 
 it('shows the race pack dashboard and sends reminders', function () {

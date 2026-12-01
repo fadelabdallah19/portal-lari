@@ -17,6 +17,6 @@ class OrganizerDocumentController extends Controller
         $disk = Storage::disk('local');
         abort_unless($disk->exists($file['path']), 404);
 
-        return response()->download($disk->path($file['path']), $file['label'].'.'.pathinfo($file['path'], PATHINFO_EXTENSION));
+        return response()->download($disk->path($file['path']), ($file['label'] ?? 'Dokumen').'.'.pathinfo($file['path'], PATHINFO_EXTENSION));
     }
 }

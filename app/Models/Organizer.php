@@ -16,7 +16,7 @@ use Illuminate\Support\Carbon;
  * @property int $user_id
  * @property string $name
  * @property OrganizerStatus $status
- * @property array<int, string>|null $documents
+ * @property array<int, string|array{label?: string, url?: string, path?: string}>|null $documents
  * @property string|null $review_note
  * @property Carbon|null $verified_at
  */
