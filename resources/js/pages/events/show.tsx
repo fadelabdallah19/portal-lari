@@ -41,6 +41,9 @@ type Props = {
 export default function EventShow({ event }: Props) {
     const canRegister =
         event.status.value === 'open' || event.status.value === 'early_bird';
+    const firstAvailableCategory = event.categories.find(
+        (category) => category.remainingQuota > 0,
+    );
     const remainingPercentage = quotaPercentage(
         event.remainingQuota,
         event.totalQuota,
@@ -121,7 +124,8 @@ export default function EventShow({ event }: Props) {
                     <section>
                         <h2 className="text-xl font-semibold">Kategori lari</h2>
                         <p className="mt-1 text-sm text-muted-foreground">
-                            Pilih kategori sesuai jarak dan usia minimum.
+                            Pilih kategori sesuai jarak dan usia minimum. Harga
+                            otomatis mengikuti periode tier yang sedang aktif.
                         </p>
 
                         <div className="mt-4 space-y-4">
@@ -129,6 +133,8 @@ export default function EventShow({ event }: Props) {
                                 <CategoryCard
                                     key={category.id}
                                     category={category}
+                                    eventSlug={event.slug}
+                                    canRegister={canRegister}
                                 />
                             ))}
                         </div>
@@ -316,7 +322,19 @@ export default function EventShow({ event }: Props) {
 
                             {canRegister ? (
                                 <Button asChild className="w-full" size="lg">
-                                    <Link href={checkoutCreate.url(event.slug)}>
+                                    <Link
+                                        href={checkoutCreate.url(
+                                            event.slug,
+                                            firstAvailableCategory
+                                                ? {
+                                                      query: {
+                                                          category:
+                                                              firstAvailableCategory.id,
+                                                      },
+                                                  }
+                                                : undefined,
+                                        )}
+                                    >
                                         <Ticket />
                                         {registrationButtonLabel(event)}
                                     </Link>
@@ -408,11 +426,20 @@ function RoutePreview({
     );
 }
 
-function CategoryCard({ category }: { category: EventCategoryDetail }) {
+function CategoryCard({
+    category,
+    eventSlug,
+    canRegister,
+}: {
+    category: EventCategoryDetail;
+    eventSlug: string;
+    canRegister: boolean;
+}) {
     const activePrice =
         category.priceTiers.find((priceTier) => priceTier.isActive)?.price ??
         category.priceTiers[0]?.price ??
         null;
+    const canRegisterCategory = canRegister && category.remainingQuota > 0;
 
     return (
         <Card>
@@ -459,11 +486,22 @@ function CategoryCard({ category }: { category: EventCategoryDetail }) {
                                 {formatEventDate(priceTier.startsOn)} –{' '}
                                 {formatEventDate(priceTier.endsOn)}
                             </p>
-                            {priceTier.isActive && (
-                                <p className="mt-1 text-xs font-medium text-primary">
-                                    Periode aktif
-                                </p>
-                            )}
+                            <p
+                                className={cn(
+                                    'mt-1 text-xs font-medium',
+                                    priceTier.isActive
+                                        ? 'text-primary'
+                                        : 'text-muted-foreground',
+                                )}
+                            >
+                                {priceTier.isActive
+                                    ? 'Berlaku sekarang'
+                                    : priceTier.isUpcoming
+                                      ? `Mulai ${formatEventDate(priceTier.startsOn)}`
+                                      : priceTier.isEnded
+                                        ? 'Sudah berakhir'
+                                        : 'Belum aktif'}
+                            </p>
                         </div>
                     ))}
                 </div>
@@ -477,6 +515,33 @@ function CategoryCard({ category }: { category: EventCategoryDetail }) {
                             </Badge>
                         ))}
                     </div>
+                </div>
+
+                <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-xs text-muted-foreground">
+                        {category.remainingQuota > 0
+                            ? `${category.remainingQuota} slot tersisa`
+                            : 'Kuota kategori penuh'}
+                    </p>
+                    {canRegisterCategory ? (
+                        <Button asChild>
+                            <Link
+                                href={checkoutCreate.url(eventSlug, {
+                                    query: { category: category.id },
+                                })}
+                            >
+                                <Ticket />
+                                Daftar kategori ini
+                            </Link>
+                        </Button>
+                    ) : (
+                        <Button disabled>
+                            <Ticket />
+                            {canRegister
+                                ? 'Kuota penuh'
+                                : 'Pendaftaran tidak tersedia'}
+                        </Button>
+                    )}
                 </div>
             </CardContent>
         </Card>

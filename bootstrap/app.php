@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\ResolveHomeUrl;
 use App\Http\Middleware\EnsureUserHasRole;
 use App\Http\Middleware\HandleAppearance;
 use App\Http\Middleware\HandleInertiaRequests;
@@ -26,6 +27,14 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->validateCsrfTokens(except: [
             'payments/webhook',
         ]);
+
+        $middleware->redirectUsersTo(function (Request $request): string {
+            $user = $request->user();
+
+            return $user
+                ? app(ResolveHomeUrl::class)->handle($user)
+                : route('home');
+        });
 
         $middleware->web(append: [
             HandleAppearance::class,

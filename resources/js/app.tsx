@@ -11,12 +11,16 @@ const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
 
 void createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),
-    layout: (name) => {
+    layout: (name, page) => {
+        const hasAuthenticatedUser = Boolean(
+            (page.props as { auth?: { user?: unknown } }).auth?.user,
+        );
+
         switch (true) {
             case name === 'welcome':
                 return null;
             case name.startsWith('events/'):
-                return PublicLayout;
+                return hasAuthenticatedUser ? AppLayout : PublicLayout;
             case name.startsWith('auth/'):
                 return AuthLayout;
             case name.startsWith('settings/'):

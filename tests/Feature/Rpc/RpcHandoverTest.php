@@ -12,6 +12,7 @@ use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia as Assert;
 
 /**
  * @return array{staff: User, event: Event, registration: Registration, qr: string}
@@ -59,6 +60,30 @@ function rpcHandoverPayload(array $context, array $overrides = []): array
     ], $overrides);
 }
 
+it('shows the rpc dashboard with assigned events and recent handovers', function () {
+    $context = makeRpcContext();
+
+    $this->actingAs($context['staff'])
+        ->postJson(route('rpc.handover'), rpcHandoverPayload($context))
+        ->assertOk();
+
+    $this->actingAs($context['staff'])
+        ->get(route('rpc.dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('rpc/dashboard')
+            ->where('stats.events', 1)
+            ->where('stats.paidRegistrations', 1)
+            ->where('stats.handovers', 1)
+            ->where('stats.remaining', 0)
+            ->has('events', 1)
+            ->where('events.0.name', $context['event']->name)
+            ->where('events.0.desk', 'Meja 1')
+            ->has('recentHandovers', 1)
+            ->where('recentHandovers.0.participantName', 'Pelari RPC')
+            ->where('recentHandovers.0.bib', 'RPC-0001'));
+});
+
 it('lets an assigned staff member scan a valid ticket', function () {
     $context = makeRpcContext();
 
@@ -96,6 +121,28 @@ it('rejects an invalid qr payload', function () {
         ])
         ->assertUnprocessable()
         ->assertJsonPath('status', 'invalid');
+});
+
+it('rejects a ticket qr that belongs to another event', function () {
+    $context = makeRpcContext();
+    $otherEvent = Event::factory()->create();
+    $otherCategory = Category::factory()->for($otherEvent)->create();
+    $otherRegistration = Registration::factory()
+        ->for($otherEvent)
+        ->for($otherCategory)
+        ->paid()
+        ->create();
+    $otherQr = app(TicketQrPayload::class)->handle($otherRegistration);
+
+    $this->actingAs($context['staff'])
+        ->postJson(route('rpc.scan'), [
+            'event_id' => $context['event']->id,
+            'qr_payload' => $otherQr,
+            'desk' => 'Meja 1',
+        ])
+        ->assertUnprocessable()
+        ->assertJsonPath('status', 'invalid')
+        ->assertJsonPath('message', 'QR tidak valid untuk event ini.');
 });
 
 it('records a unique handover and prevents a second handover', function () {

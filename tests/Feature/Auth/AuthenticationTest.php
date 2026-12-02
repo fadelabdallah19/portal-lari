@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\TeamRole;
+use App\Enums\UserRole;
 use App\Models\Team;
 use App\Models\TeamInvitation;
 use App\Models\User;
@@ -47,6 +48,74 @@ test('users can authenticate using the login screen', function () {
 
     $this->assertAuthenticated();
     $response->assertRedirect(route('dashboard'));
+});
+
+test('admins without a team are redirected to the admin dashboard', function () {
+    $admin = User::factory()->create();
+
+    $admin->teamMemberships()->delete();
+    $admin->forceFill([
+        'role' => UserRole::Admin,
+        'current_team_id' => null,
+    ])->save();
+
+    $response = $this->post(route('login.store'), [
+        'email' => $admin->email,
+        'password' => 'password',
+    ]);
+
+    $this->assertAuthenticated();
+    $response->assertRedirect(route('admin.dashboard'));
+});
+
+test('organizers without a team are redirected to the eo dashboard', function () {
+    $organizer = User::factory()->create();
+
+    $organizer->teamMemberships()->delete();
+    $organizer->forceFill([
+        'role' => UserRole::Organizer,
+        'current_team_id' => null,
+    ])->save();
+
+    $response = $this->post(route('login.store'), [
+        'email' => $organizer->email,
+        'password' => 'password',
+    ]);
+
+    $this->assertAuthenticated();
+    $response->assertRedirect(route('eo.dashboard'));
+});
+
+test('staff without a team are redirected to the rpc dashboard', function () {
+    $staff = User::factory()->create();
+
+    $staff->teamMemberships()->delete();
+    $staff->forceFill([
+        'role' => UserRole::Staff,
+        'current_team_id' => null,
+    ])->save();
+
+    $response = $this->post(route('login.store'), [
+        'email' => $staff->email,
+        'password' => 'password',
+    ]);
+
+    $this->assertAuthenticated();
+    $response->assertRedirect(route('rpc.dashboard'));
+});
+
+test('authenticated admins without a team are redirected away from the login screen', function () {
+    $admin = User::factory()->create();
+
+    $admin->teamMemberships()->delete();
+    $admin->forceFill([
+        'role' => UserRole::Admin,
+        'current_team_id' => null,
+    ])->save();
+
+    $response = $this->actingAs($admin)->get(route('login'));
+
+    $response->assertRedirect(route('admin.dashboard'));
 });
 
 test('passkey login response redirects to the current team dashboard', function () {

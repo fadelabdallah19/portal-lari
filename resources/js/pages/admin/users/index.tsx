@@ -22,6 +22,7 @@ type Props = {
     users: Paginated<AdminUser>;
     filters: {
         search: string;
+        role: string;
     };
 };
 
@@ -30,6 +31,15 @@ const roleLabels: Record<string, string> = {
     organizer: 'Organizer',
     staff: 'Petugas RPC',
     admin: 'Admin',
+};
+
+const roleFilterLabels: Record<string, string> = {
+    internal: 'Akun internal',
+    runner: 'Runner',
+    organizer: 'Organizer',
+    staff: 'Petugas RPC',
+    admin: 'Admin',
+    all: 'Semua akun',
 };
 
 const organizerStatusLabels: Record<string, string> = {
@@ -50,7 +60,21 @@ export default function AdminUsers({ users, filters }: Props) {
 
         router.get(
             usersIndex.url(),
-            searchValue === '' ? {} : { search: searchValue },
+            {
+                ...(searchValue === '' ? {} : { search: searchValue }),
+                ...(filters.role === 'internal' ? {} : { role: filters.role }),
+            },
+            { preserveState: true, replace: true },
+        );
+    }
+
+    function changeRole(role: string) {
+        router.get(
+            usersIndex.url(),
+            {
+                ...(filters.search === '' ? {} : { search: filters.search }),
+                ...(role === 'internal' ? {} : { role }),
+            },
             { preserveState: true, replace: true },
         );
     }
@@ -65,8 +89,9 @@ export default function AdminUsers({ users, filters }: Props) {
                         Pengguna
                     </h1>
                     <p className="mt-1 text-sm text-muted-foreground">
-                        Atur role akun. Petugas RPC hanya bisa memindai event
-                        yang ditugaskan oleh organizer.
+                        Atur role akun internal. Gunakan filter Runner untuk
+                        mencari akun runner yang akan dipromosikan menjadi
+                        Petugas RPC atau Admin.
                     </p>
                 </div>
 
@@ -80,6 +105,20 @@ export default function AdminUsers({ users, filters }: Props) {
                             className="pl-9"
                         />
                     </div>
+                    <select
+                        aria-label="Filter role"
+                        value={filters.role}
+                        onChange={(event) => changeRole(event.target.value)}
+                        className="flex h-9 rounded-md border border-input bg-transparent px-3 py-1 text-sm"
+                    >
+                        {Object.entries(roleFilterLabels).map(
+                            ([value, label]) => (
+                                <option key={value} value={value}>
+                                    {label}
+                                </option>
+                            ),
+                        )}
+                    </select>
                     <Button type="submit" variant="outline">
                         Cari
                     </Button>

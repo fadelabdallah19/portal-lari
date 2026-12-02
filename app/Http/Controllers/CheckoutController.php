@@ -48,6 +48,11 @@ class CheckoutController extends Controller
         );
         $status = $resolveEventStatus->handle($event, $remainingQuota);
 
+        $requestedCategoryId = $request->integer('category');
+        $initialCategoryId = $event->categories->contains(
+            fn (Category $category) => $category->id === $requestedCategoryId,
+        ) ? $requestedCategoryId : null;
+
         $preparedJerseyStock = $event->jerseyStocks->pluck('prepared', 'size');
         $usedJerseyStock = Registration::query()
             ->where('event_id', $event->id)
@@ -57,6 +62,7 @@ class CheckoutController extends Controller
             ->pluck('aggregate', 'jersey_size');
 
         return Inertia::render('events/checkout', [
+            'initialCategoryId' => $initialCategoryId,
             'event' => [
                 'id' => $event->id,
                 'slug' => $event->slug,

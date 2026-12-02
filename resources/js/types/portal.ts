@@ -164,6 +164,33 @@ export type RpcEvent = {
     venue: string;
 };
 
+export type RpcDashboardStats = {
+    events: number;
+    paidRegistrations: number;
+    handovers: number;
+    remaining: number;
+};
+
+export type RpcDashboardEvent = {
+    id: number;
+    name: string;
+    startAt: string;
+    venue: string;
+    desk: string | null;
+    paidRegistrations: number;
+    handovers: number;
+    remaining: number;
+};
+
+export type RpcRecentHandover = {
+    id: number;
+    participantName: string;
+    bib: string | null;
+    event: string;
+    desk: string;
+    handedAt: string;
+};
+
 export type RpcRegistration = {
     id: number;
     name: string;
@@ -205,6 +232,37 @@ export type EoEventSummary = {
     paidRegistrations: number;
     pendingRegistrations: number;
     handovers: number;
+};
+
+export type EoDashboardStats = {
+    events: number;
+    publishedEvents: number;
+    submittedEvents: number;
+    revisionEvents: number;
+    paidRegistrations: number;
+    pendingRegistrations: number;
+    revenue: number;
+    handovers: number;
+};
+
+export type EoDashboardEvent = {
+    id: number;
+    name: string;
+    city: string;
+    startAt: string;
+    status: string;
+    paidRegistrations: number;
+    pendingRegistrations: number;
+    handovers: number;
+};
+
+export type EoAttentionEvent = {
+    id: number;
+    name: string;
+    city: string;
+    status: string;
+    reviewNote: string | null;
+    updatedAt: string | null;
 };
 
 export type EoPriceTier = {

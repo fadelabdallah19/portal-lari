@@ -51,6 +51,53 @@ type BarcodeDetectorConstructor = new (options: {
 
 const offlineKey = 'portal-lari-rpc-offline';
 
+async function requestCameraStream(): Promise<MediaStream> {
+    try {
+        return await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: 'environment' } },
+        });
+    } catch (error) {
+        if (
+            error instanceof DOMException &&
+            ['NotFoundError', 'OverconstrainedError'].includes(error.name)
+        ) {
+            return navigator.mediaDevices.getUserMedia({ video: true });
+        }
+
+        throw error;
+    }
+}
+
+function cameraErrorMessage(error: unknown): string {
+    const name = error instanceof DOMException ? error.name : '';
+
+    switch (name) {
+        case 'NotAllowedError':
+        case 'SecurityError':
+            return 'Akses kamera ditolak. Izinkan kamera di browser dan macOS (System Settings > Privacy & Security > Camera), lalu coba lagi.';
+        case 'NotFoundError':
+        case 'OverconstrainedError':
+            return 'Kamera tidak ditemukan. Pastikan kamera MacBook tersedia dan tidak sedang dipakai aplikasi lain.';
+        case 'NotReadableError':
+        case 'AbortError':
+            return 'Kamera sedang dipakai aplikasi lain. Tutup aplikasi tersebut lalu coba lagi.';
+        default:
+            return 'Kamera tidak dapat dibuka. Periksa izin kamera pada browser.';
+    }
+}
+
+function parseTicketEventId(payload: string): number | null {
+    const parts = payload.trim().split(':');
+
+    if (parts.length !== 4 || parts[0] !== 'PLR1') {
+        return null;
+    }
+
+    const eventId = Number(parts[2]);
+
+    return Number.isInteger(eventId) && eventId > 0 ? eventId : null;
+}
+
 export default function RpcIndex({ events }: Props) {
     const [eventId, setEventId] = useState(String(events[0]?.id ?? ''));
     const [desk, setDesk] = useState('Meja 1');
@@ -98,9 +145,18 @@ export default function RpcIndex({ events }: Props) {
                 }
             ).BarcodeDetector;
 
-            if (!BarcodeDetector || !navigator.mediaDevices?.getUserMedia) {
+            if (!BarcodeDetector) {
                 setMessage(
-                    'Browser ini belum mendukung scan kamera. Gunakan scanner USB atau pencarian manual.',
+                    'Browser ini belum mendukung scan kamera. Gunakan Chrome/Edge terbaru, scanner USB, atau pencarian manual.',
+                );
+                setCameraActive(false);
+
+                return;
+            }
+
+            if (!navigator.mediaDevices?.getUserMedia) {
+                setMessage(
+                    'Kamera tidak tersedia. Buka halaman lewat localhost/HTTPS dan gunakan browser yang mendukung kamera.',
                 );
                 setCameraActive(false);
 
@@ -108,9 +164,7 @@ export default function RpcIndex({ events }: Props) {
             }
 
             try {
-                stream = await navigator.mediaDevices.getUserMedia({
-                    video: { facingMode: { ideal: 'environment' } },
-                });
+                stream = await requestCameraStream();
 
                 if (cancelled || videoRef.current === null) {
                     stream.getTracks().forEach((track) => track.stop());
@@ -153,10 +207,9 @@ export default function RpcIndex({ events }: Props) {
                 };
 
                 void detectFrame();
-            } catch {
-                setMessage(
-                    'Kamera tidak dapat dibuka. Periksa izin kamera pada browser.',
-                );
+            } catch (error) {
+                console.error('RPC camera error', error);
+                setMessage(cameraErrorMessage(error));
                 setCameraActive(false);
             }
         }
@@ -179,20 +232,58 @@ export default function RpcIndex({ events }: Props) {
         [eventId, events],
     );
 
+    const resolveEventId = useCallback(
+        (payload: string): number | null => {
+            const payloadEventId = parseTicketEventId(payload);
+            const currentEventId = Number(eventId);
+
+            if (payloadEventId === null || payloadEventId === currentEventId) {
+                return currentEventId;
+            }
+
+            const payloadEvent = events.find(
+                (event) => event.id === payloadEventId,
+            );
+
+            if (!payloadEvent) {
+                setResult(null);
+                setMessage(
+                    'QR ini milik event yang tidak Anda tangani. Pilih event yang sesuai atau minta admin menugaskan Anda.',
+                );
+
+                return null;
+            }
+
+            setEventId(String(payloadEvent.id));
+
+            return payloadEvent.id;
+        },
+        [eventId, events],
+    );
+
     const scanWithPayload = useCallback(
         async (payload: string) => {
             setProcessing(true);
             setMessage(null);
 
+            const normalizedPayload = payload.trim();
+            const targetEventId = resolveEventId(normalizedPayload);
+
+            if (targetEventId === null) {
+                setProcessing(false);
+
+                return;
+            }
+
             try {
                 const response = await fetchJson(scanRoute.url(), {
-                    event_id: Number(eventId),
-                    qr_payload: payload,
+                    event_id: targetEventId,
+                    qr_payload: normalizedPayload,
                     desk,
                 });
                 const scanResult = response as RpcScanResult;
                 setResult(scanResult);
-                setQrPayload(scanResult.qrPayload ?? payload);
+                setQrPayload(scanResult.qrPayload ?? normalizedPayload);
                 setCheckedItems([]);
                 setProofFile(null);
             } catch (error) {
@@ -206,7 +297,7 @@ export default function RpcIndex({ events }: Props) {
                 setProcessing(false);
             }
         },
-        [desk],
+        [desk, resolveEventId],
     );
     scanWithPayloadRef.current = scanWithPayload;
 
@@ -214,16 +305,27 @@ export default function RpcIndex({ events }: Props) {
         setProcessing(true);
         setMessage(null);
 
+        const normalizedPayload = qrPayload.trim();
+        const targetEventId = normalizedPayload
+            ? resolveEventId(normalizedPayload)
+            : Number(eventId);
+
+        if (targetEventId === null) {
+            setProcessing(false);
+
+            return;
+        }
+
         try {
             const response = await fetchJson(scanRoute.url(), {
-                event_id: Number(eventId),
-                qr_payload: qrPayload || undefined,
-                lookup: qrPayload ? undefined : lookup,
+                event_id: targetEventId,
+                qr_payload: normalizedPayload || undefined,
+                lookup: normalizedPayload ? undefined : lookup,
                 desk,
             });
             const scanResult = response as RpcScanResult;
             setResult(scanResult);
-            setQrPayload(scanResult.qrPayload ?? qrPayload);
+            setQrPayload(scanResult.qrPayload ?? normalizedPayload);
             setLookup('');
             setCheckedItems([]);
             setProofFile(null);

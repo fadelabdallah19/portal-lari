@@ -39,10 +39,21 @@ type Props = {
     event: CheckoutEvent;
     runner: RunnerProfile;
     jerseySizes: JerseyOption[];
+    initialCategoryId?: number | null;
 };
 
-export default function EventCheckout({ event, runner, jerseySizes }: Props) {
+export default function EventCheckout({
+    event,
+    runner,
+    jerseySizes,
+    initialCategoryId,
+}: Props) {
+    const requestedCategory = event.categories.find(
+        (category) =>
+            category.id === initialCategoryId && category.remainingQuota > 0,
+    );
     const firstCategory =
+        requestedCategory ??
         event.categories.find((category) => category.remainingQuota > 0) ??
         event.categories[0];
     const canRegister =
@@ -175,7 +186,9 @@ export default function EventCheckout({ event, runner, jerseySizes }: Props) {
                         <CardHeader>
                             <CardTitle>Pilih kategori</CardTitle>
                             <CardDescription>
-                                Kuota dihitung dari pendaftaran aktif.
+                                {initialCategoryId
+                                    ? 'Kategori sudah dipilih dari halaman event. Kamu masih bisa menggantinya.'
+                                    : 'Kuota dihitung dari pendaftaran aktif.'}
                             </CardDescription>
                         </CardHeader>
                         <CardContent className="space-y-4">
@@ -223,6 +236,16 @@ export default function EventCheckout({ event, runner, jerseySizes }: Props) {
                                         Usia minimum {selectedCategory.minAge}{' '}
                                         tahun · sisa{' '}
                                         {selectedCategory.remainingQuota} slot
+                                        {selectedCategory.priceTierLabel && (
+                                            <>
+                                                {' '}
+                                                · harga{' '}
+                                                {selectedCategory.priceTierLabel ===
+                                                'early_bird'
+                                                    ? 'early bird'
+                                                    : 'normal'}
+                                            </>
+                                        )}
                                     </p>
                                 </div>
                             )}

@@ -9,13 +9,14 @@ import {
 import type { ReactNode } from 'react';
 import AppLogoIcon from '@/components/app-logo-icon';
 import { Button } from '@/components/ui/button';
-import { dashboard, login, register } from '@/routes';
+import { dashboardUrlFor } from '@/lib/navigation';
+import { login, register } from '@/routes';
 import { index as eventsIndex } from '@/routes/events';
 import { index as ticketsIndex } from '@/routes/tickets';
 
 export default function PublicLayout({ children }: { children: ReactNode }) {
     const { auth, currentTeam, name } = usePage().props;
-    const dashboardUrl = currentTeam ? dashboard(currentTeam.slug) : '/';
+    const dashboardUrl = dashboardUrlFor(auth.user?.role, currentTeam?.slug);
 
     return (
         <div className="flex min-h-svh flex-col bg-background text-foreground">

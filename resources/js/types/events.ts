@@ -41,6 +41,8 @@ export type PriceTier = {
     startsOn: string;
     endsOn: string;
     isActive: boolean;
+    isUpcoming: boolean;
+    isEnded: boolean;
 };
 
 export type EventCategoryDetail = EventCategorySummary & {

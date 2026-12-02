@@ -256,6 +256,37 @@ it('exports paid participants as csv', function () {
         ->toContain('01:02:03');
 });
 
+it('shows the organizer dashboard with aggregate stats and upcoming events', function () {
+    ['organizer' => $organizer] = makeVerifiedOrganizer();
+    $event = makeOrganizerEvent($organizer, [
+        'name' => 'Dashboard Run',
+        'status' => EventStatus::Published,
+        'start_at' => now()->addWeek(),
+    ]);
+    $category = Category::factory()->for($event)->create();
+    Registration::factory()->for($event)->for($category)->paid()->create([
+        'price' => 150_000,
+    ]);
+    Registration::factory()->for($event)->for($category)->create([
+        'price' => 100_000,
+    ]);
+
+    $this->actingAs($organizer)
+        ->get(route('eo.dashboard'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('eo/dashboard')
+            ->where('stats.events', 1)
+            ->where('stats.publishedEvents', 1)
+            ->where('stats.paidRegistrations', 1)
+            ->where('stats.pendingRegistrations', 1)
+            ->where('stats.revenue', 150_000)
+            ->has('upcomingEvents', 1)
+            ->where('upcomingEvents.0.name', 'Dashboard Run')
+            ->where('upcomingEvents.0.paidRegistrations', 1)
+            ->where('upcomingEvents.0.pendingRegistrations', 1));
+});
+
 it('shows the race pack dashboard and sends reminders', function () {
     Mail::fake();
     ['organizer' => $organizer] = makeVerifiedOrganizer();
@@ -319,6 +350,10 @@ it('shows the admin review note on the organizer event page', function () {
 
 it('forbids runners from entering the organizer panel', function () {
     $runner = User::factory()->create();
+
+    $this->actingAs($runner)
+        ->get(route('eo.dashboard'))
+        ->assertForbidden();
 
     $this->actingAs($runner)
         ->get(route('eo.events.index'))

@@ -75,6 +75,28 @@ it('shows the checkout page for a published event', function () {
             ->where('runner.email', $user->email));
 });
 
+it('preselects the requested category on checkout', function () {
+    ['event' => $event, 'user' => $user] = makeCheckoutContext();
+    $secondCategory = Category::factory()->for($event)->create([
+        'quota' => 50,
+        'min_age' => 17,
+    ]);
+    PriceTier::factory()->for($secondCategory)->create([
+        'price' => 250_000,
+        'starts_on' => now()->subDay()->toDateString(),
+        'ends_on' => now()->addMonth()->toDateString(),
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('events.checkout.create', [
+            'event' => $event->slug,
+            'category' => $secondCategory->id,
+        ]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('initialCategoryId', $secondCategory->id));
+});
+
 it('creates a pending order and locks quota', function () {
     ['event' => $event, 'category' => $category, 'user' => $user] = makeCheckoutContext();
 

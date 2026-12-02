@@ -13,7 +13,22 @@ function makeAdminUser(): User
     return $admin;
 }
 
-it('lists and searches portal users', function () {
+it('lists internal portal users by default', function () {
+    $admin = makeAdminUser();
+    $staff = User::factory()->create(['name' => 'Siti Staff']);
+    $staff->forceFill(['role' => UserRole::Staff])->save();
+    User::factory()->create(['name' => 'Budi Runner']);
+
+    $this->actingAs($admin)
+        ->get(route('admin.users.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/users/index')
+            ->has('users.data', 2)
+            ->where('filters.role', 'internal'));
+});
+
+it('filters and searches runner accounts', function () {
     $admin = makeAdminUser();
     User::factory()->create([
         'name' => 'Budi Runner',
@@ -21,20 +36,26 @@ it('lists and searches portal users', function () {
     ]);
 
     $this->actingAs($admin)
-        ->get(route('admin.users.index'))
-        ->assertOk()
-        ->assertInertia(fn (Assert $page) => $page
-            ->component('admin/users/index')
-            ->has('users.data', 2));
-
-    $this->actingAs($admin)
-        ->get(route('admin.users.index', ['search' => 'Budi']))
+        ->get(route('admin.users.index', ['role' => 'runner']))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
             ->component('admin/users/index')
             ->has('users.data', 1)
             ->where('users.data.0.name', 'Budi Runner')
-            ->where('filters.search', 'Budi'));
+            ->where('filters.role', 'runner'));
+
+    $this->actingAs($admin)
+        ->get(route('admin.users.index', [
+            'role' => 'runner',
+            'search' => 'Budi',
+        ]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/users/index')
+            ->has('users.data', 1)
+            ->where('users.data.0.name', 'Budi Runner')
+            ->where('filters.search', 'Budi')
+            ->where('filters.role', 'runner'));
 });
 
 it('updates a user role and records an audit log', function () {

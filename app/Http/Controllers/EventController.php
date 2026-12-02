@@ -285,6 +285,8 @@ class EventController extends Controller
                     'endsOn' => $priceTier->ends_on->toDateString(),
                     'isActive' => $priceTier->starts_on->lte($today)
                         && $priceTier->ends_on->gte($today),
+                    'isUpcoming' => $priceTier->starts_on->gt($today),
+                    'isEnded' => $priceTier->ends_on->lt($today),
                 ])
                 ->values()
                 ->all(),
