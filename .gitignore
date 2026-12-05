@@ -43,3 +43,7 @@ yarn-error.log
 /boost.json
 /opencode.json
 /opencode.jsonc
+.presentation.md
+.presentation.pptx
+presentation.md
+presentation.pptx
