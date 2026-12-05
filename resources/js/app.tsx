@@ -7,7 +7,7 @@ import AuthLayout from '@/layouts/auth-layout';
 import PublicLayout from '@/layouts/public-layout';
 import SettingsLayout from '@/layouts/settings/layout';
 
-const appName = import.meta.env.VITE_APP_NAME || 'Laravel';
+const appName = import.meta.env.VITE_APP_NAME || 'Portal Lari';
 
 void createInertiaApp({
     title: (title) => (title ? `${title} - ${appName}` : appName),
@@ -18,7 +18,7 @@ void createInertiaApp({
 
         switch (true) {
             case name === 'welcome':
-                return null;
+                return PublicLayout;
             case name.startsWith('events/'):
                 return hasAuthenticatedUser ? AppLayout : PublicLayout;
             case name.startsWith('auth/'):
@@ -40,7 +40,7 @@ void createInertiaApp({
         );
     },
     progress: {
-        color: '#4B5563',
+        color: '#f97316',
     },
 });
 

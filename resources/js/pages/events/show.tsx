@@ -8,6 +8,7 @@ import {
     Route,
     ShieldCheck,
     Ticket,
+    Trophy,
     Users,
 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -29,6 +30,7 @@ import {
 import { cn } from '@/lib/utils';
 import {
     index as eventsIndex,
+    results as publicResults,
     routeFile as publicRouteFile,
 } from '@/routes/events';
 import { create as checkoutCreate } from '@/routes/events/checkout';
@@ -42,7 +44,9 @@ export default function EventShow({ event }: Props) {
     const canRegister =
         event.status.value === 'open' || event.status.value === 'early_bird';
     const firstAvailableCategory = event.categories.find(
-        (category) => category.remainingQuota > 0,
+        (category) =>
+            category.remainingQuota > 0 &&
+            category.priceTiers.some((priceTier) => priceTier.isActive),
     );
     const remainingPercentage = quotaPercentage(
         event.remainingQuota,
@@ -320,20 +324,15 @@ export default function EventShow({ event }: Props) {
                                 </div>
                             </div>
 
-                            {canRegister ? (
+                            {canRegister && firstAvailableCategory ? (
                                 <Button asChild className="w-full" size="lg">
                                     <Link
-                                        href={checkoutCreate.url(
-                                            event.slug,
-                                            firstAvailableCategory
-                                                ? {
-                                                      query: {
-                                                          category:
-                                                              firstAvailableCategory.id,
-                                                      },
-                                                  }
-                                                : undefined,
-                                        )}
+                                        href={checkoutCreate.url(event.slug, {
+                                            query: {
+                                                category:
+                                                    firstAvailableCategory.id,
+                                            },
+                                        })}
                                     >
                                         <Ticket />
                                         {registrationButtonLabel(event)}
@@ -342,7 +341,10 @@ export default function EventShow({ event }: Props) {
                             ) : (
                                 <Button className="w-full" size="lg" disabled>
                                     <Ticket />
-                                    {registrationButtonLabel(event)}
+                                    {firstAvailableCategory === undefined &&
+                                    canRegister
+                                        ? 'Harga belum dibuka'
+                                        : registrationButtonLabel(event)}
                                 </Button>
                             )}
                             <p className="text-xs text-muted-foreground">
@@ -351,6 +353,27 @@ export default function EventShow({ event }: Props) {
                             </p>
                         </CardContent>
                     </Card>
+
+                    {event.resultsAvailable && (
+                        <Card>
+                            <CardHeader className="gap-1">
+                                <CardTitle className="flex items-center gap-2 text-base">
+                                    <Trophy className="size-4" />
+                                    Hasil lomba
+                                </CardTitle>
+                                <CardDescription>
+                                    Lihat peringkat dan waktu finis peserta.
+                                </CardDescription>
+                            </CardHeader>
+                            <CardContent>
+                                <Button asChild className="w-full">
+                                    <Link href={publicResults(event.slug)}>
+                                        Lihat hasil lomba
+                                    </Link>
+                                </Button>
+                            </CardContent>
+                        </Card>
+                    )}
 
                     <Card>
                         <CardHeader className="gap-1">
@@ -439,7 +462,11 @@ function CategoryCard({
         category.priceTiers.find((priceTier) => priceTier.isActive)?.price ??
         category.priceTiers[0]?.price ??
         null;
-    const canRegisterCategory = canRegister && category.remainingQuota > 0;
+    const hasActivePrice = category.priceTiers.some(
+        (priceTier) => priceTier.isActive,
+    );
+    const canRegisterCategory =
+        canRegister && category.remainingQuota > 0 && hasActivePrice;
 
     return (
         <Card>
@@ -537,9 +564,11 @@ function CategoryCard({
                     ) : (
                         <Button disabled>
                             <Ticket />
-                            {canRegister
-                                ? 'Kuota penuh'
-                                : 'Pendaftaran tidak tersedia'}
+                            {!hasActivePrice
+                                ? 'Harga belum dibuka'
+                                : canRegister
+                                  ? 'Kuota penuh'
+                                  : 'Pendaftaran tidak tersedia'}
                         </Button>
                     )}
                 </div>

@@ -75,7 +75,7 @@ class UserController extends Controller
             ]);
         }
 
-        if ($user->organizer()->exists()) {
+        if ($user->organizer()->where('status', '!=', 'rejected')->exists()) {
             return back()->withErrors([
                 'role' => 'Role organizer dikelola melalui status verifikasi penyelenggara.',
             ]);

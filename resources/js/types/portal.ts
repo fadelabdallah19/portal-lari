@@ -431,3 +431,28 @@ export type AdminEvent = {
         medicalPlan: string | null;
     };
 };
+
+export type AdminOrder = {
+    id: number;
+    code: string;
+    status: string;
+    total: number;
+    user: string | null;
+    email: string | null;
+    event: string | null;
+    participants: number;
+    paidAt: string | null;
+    createdAt: string | null;
+};
+
+export type AdminAuditLog = {
+    id: number;
+    action: string;
+    user: string | null;
+    email: string | null;
+    subjectType: string | null;
+    subjectId: number | null;
+    meta: Record<string, unknown> | null;
+    ipAddress: string | null;
+    createdAt: string | null;
+};

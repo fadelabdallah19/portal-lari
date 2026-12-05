@@ -23,13 +23,17 @@ class OrganizerApplicationController extends Controller
         $this->ensureEligible($user);
 
         $organizer = $user->organizer;
-        $isRevision = $organizer?->status === OrganizerStatus::Revision;
+        $canEditApplication = in_array(
+            $organizer?->status,
+            [OrganizerStatus::Revision, OrganizerStatus::Rejected],
+            true,
+        );
 
-        if ($organizer !== null && ! $isRevision) {
+        if ($organizer !== null && ! $canEditApplication) {
             return to_route('eo.events.index');
         }
 
-        $additionalDocument = $isRevision
+        $additionalDocument = $canEditApplication
             ? collect($organizer->documents ?? [])->first(
                 fn (string|array $document): bool => is_array($document)
                     && ($document['label'] ?? null) === 'Dokumen tambahan',
@@ -54,9 +58,13 @@ class OrganizerApplicationController extends Controller
         $this->ensureEligible($user);
 
         $organizer = $user->organizer;
-        $isRevision = $organizer?->status === OrganizerStatus::Revision;
+        $canEditApplication = in_array(
+            $organizer?->status,
+            [OrganizerStatus::Revision, OrganizerStatus::Rejected],
+            true,
+        );
 
-        if ($organizer !== null && ! $isRevision) {
+        if ($organizer !== null && ! $canEditApplication) {
             return to_route('eo.events.index');
         }
 

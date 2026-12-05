@@ -1,4 +1,5 @@
 import { Head } from '@inertiajs/react';
+import jsQR from 'jsqr';
 import {
     Camera,
     CheckCircle2,
@@ -98,6 +99,32 @@ function parseTicketEventId(payload: string): number | null {
     return Number.isInteger(eventId) && eventId > 0 ? eventId : null;
 }
 
+function detectQrWithJsQr(video: HTMLVideoElement): string | null {
+    if (video.videoWidth === 0 || video.videoHeight === 0) {
+        return null;
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+
+    const context = canvas.getContext('2d', { willReadFrequently: true });
+
+    if (context === null) {
+        return null;
+    }
+
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+    const imageData = context.getImageData(0, 0, canvas.width, canvas.height);
+
+    return (
+        jsQR(imageData.data, imageData.width, imageData.height, {
+            inversionAttempts: 'dontInvert',
+        })?.data ?? null
+    );
+}
+
 export default function RpcIndex({ events }: Props) {
     const [eventId, setEventId] = useState(String(events[0]?.id ?? ''));
     const [desk, setDesk] = useState('Meja 1');
@@ -145,15 +172,6 @@ export default function RpcIndex({ events }: Props) {
                 }
             ).BarcodeDetector;
 
-            if (!BarcodeDetector) {
-                setMessage(
-                    'Browser ini belum mendukung scan kamera. Gunakan Chrome/Edge terbaru, scanner USB, atau pencarian manual.',
-                );
-                setCameraActive(false);
-
-                return;
-            }
-
             if (!navigator.mediaDevices?.getUserMedia) {
                 setMessage(
                     'Kamera tidak tersedia. Buka halaman lewat localhost/HTTPS dan gunakan browser yang mendukung kamera.',
@@ -174,7 +192,10 @@ export default function RpcIndex({ events }: Props) {
 
                 videoRef.current.srcObject = stream;
                 await videoRef.current.play();
-                const detector = new BarcodeDetector({ formats: ['qr_code'] });
+                const detector = BarcodeDetector
+                    ? new BarcodeDetector({ formats: ['qr_code'] })
+                    : null;
+                let lastJsQrScan = 0;
 
                 const detectFrame = async (): Promise<void> => {
                     if (cancelled || videoRef.current === null) {
@@ -182,10 +203,18 @@ export default function RpcIndex({ events }: Props) {
                     }
 
                     try {
-                        const detections = await detector.detect(
-                            videoRef.current,
-                        );
-                        const payload = detections[0]?.rawValue;
+                        let payload: string | undefined;
+
+                        if (detector) {
+                            const detections = await detector.detect(
+                                videoRef.current,
+                            );
+                            payload = detections[0]?.rawValue;
+                        } else if (performance.now() - lastJsQrScan >= 200) {
+                            lastJsQrScan = performance.now();
+                            payload =
+                                detectQrWithJsQr(videoRef.current) ?? undefined;
+                        }
 
                         if (payload) {
                             setCameraActive(false);
@@ -196,9 +225,11 @@ export default function RpcIndex({ events }: Props) {
                             return;
                         }
                     } catch {
-                        setMessage(
-                            'QR belum terbaca. Arahkan kamera ke kode dengan pencahayaan cukup.',
-                        );
+                        if (detector) {
+                            setMessage(
+                                'QR belum terbaca. Arahkan kamera ke kode dengan pencahayaan cukup.',
+                            );
+                        }
                     }
 
                     animationFrame = window.requestAnimationFrame(() => {

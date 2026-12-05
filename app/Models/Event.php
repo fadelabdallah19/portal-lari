@@ -31,6 +31,7 @@ use Illuminate\Support\Carbon;
  * @property EventStatus $status
  * @property string $qr_secret
  * @property Carbon|null $published_at
+ * @property Carbon|null $reminder_sent_at
  * @property string|null $review_note
  * @property array<string, string>|null $documents
  * @property string|null $day_schedule
@@ -63,6 +64,7 @@ use Illuminate\Support\Carbon;
     'documents',
     'status',
     'published_at',
+    'reminder_sent_at',
     'review_note',
 ])]
 #[Hidden(['qr_secret'])]
@@ -78,6 +80,7 @@ class Event extends Model
             'start_at' => 'datetime',
             'registration_close' => 'date',
             'published_at' => 'datetime',
+            'reminder_sent_at' => 'datetime',
             'documents' => 'array',
         ];
     }

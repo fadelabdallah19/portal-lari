@@ -8,6 +8,8 @@ import {
     Users,
     Wallet,
 } from 'lucide-react';
+import { PageHeader } from '@/components/page-header';
+import { StatCard } from '@/components/stat-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -41,7 +43,7 @@ const statusLabels: Record<string, string> = {
     draft: 'Draft',
     submitted: 'Menunggu verifikasi',
     revision: 'Perlu revisi',
-    published: 'Published',
+    published: 'Tayang',
     closed: 'Ditutup',
     finished: 'Selesai',
 };
@@ -58,20 +60,16 @@ export default function EoDashboard({
             <Head title="Dashboard EO" />
 
             <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6">
-                <div className="flex flex-wrap items-end justify-between gap-3">
-                    <div>
-                        <h1 className="text-2xl font-bold tracking-tight">
-                            Dashboard EO
-                        </h1>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                            Pantau event, peserta, dan race pack yang kamu
-                            kelola.
-                        </p>
-                    </div>
-                    <Button asChild variant="outline">
-                        <Link href={eoEventsIndex()}>Kelola event</Link>
-                    </Button>
-                </div>
+                <PageHeader
+                    eyebrow="Ruang penyelenggara"
+                    title="Dashboard EO"
+                    description="Pantau event, peserta, dan race pack yang kamu kelola."
+                    actions={
+                        <Button asChild variant="outline">
+                            <Link href={eoEventsIndex()}>Kelola event</Link>
+                        </Button>
+                    }
+                />
 
                 {organizerStatus === 'revision' && (
                     <div className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
@@ -108,28 +106,32 @@ export default function EoDashboard({
 
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <StatCard
-                        icon={<CalendarDays className="size-4" />}
+                        icon={<CalendarDays />}
                         label="Event"
                         value={stats.events}
-                        hint={`${stats.publishedEvents} published · ${stats.submittedEvents + stats.revisionEvents} perlu review`}
+                        hint={`${stats.publishedEvents} tayang · ${stats.submittedEvents + stats.revisionEvents} perlu review`}
+                        tone="primary"
                     />
                     <StatCard
-                        icon={<Users className="size-4" />}
+                        icon={<Users />}
                         label="Peserta lunas"
                         value={stats.paidRegistrations}
                         hint={`${stats.pendingRegistrations} menunggu bayar`}
+                        tone="teal"
                     />
                     <StatCard
-                        icon={<Ticket className="size-4" />}
+                        icon={<Ticket />}
                         label="Race pack diserahkan"
                         value={stats.handovers}
                         hint="Sudah diambil peserta"
+                        tone="amber"
                     />
                     <StatCard
-                        icon={<Wallet className="size-4" />}
+                        icon={<Wallet />}
                         label="Pendapatan"
                         value={formatEventPrice(stats.revenue)}
                         hint="Dari peserta lunas"
+                        tone="violet"
                     />
                 </div>
 
@@ -151,7 +153,7 @@ export default function EoDashboard({
                         </CardHeader>
                         <CardContent className="space-y-3">
                             {upcomingEvents.length === 0 ? (
-                                <div className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
+                                <div className="rounded-xl border border-dashed border-border/70 bg-muted/10 p-6 text-center text-sm text-muted-foreground">
                                     <p>Belum ada event mendatang.</p>
                                     <Button
                                         asChild
@@ -167,7 +169,7 @@ export default function EoDashboard({
                                 upcomingEvents.map((event) => (
                                     <div
                                         key={event.id}
-                                        className="rounded-md border p-3 text-sm"
+                                        className="rounded-xl border border-border/70 bg-muted/20 p-3 text-sm"
                                     >
                                         <div className="flex items-start justify-between gap-3">
                                             <div>
@@ -220,14 +222,14 @@ export default function EoDashboard({
                         </CardHeader>
                         <CardContent className="space-y-3">
                             {attentionEvents.length === 0 ? (
-                                <p className="rounded-md border border-dashed p-6 text-center text-sm text-muted-foreground">
+                                <p className="rounded-xl border border-dashed border-border/70 bg-muted/10 p-6 text-center text-sm text-muted-foreground">
                                     Tidak ada event yang perlu tindakan.
                                 </p>
                             ) : (
                                 attentionEvents.map((event) => (
                                     <div
                                         key={event.id}
-                                        className="rounded-md border p-3 text-sm"
+                                        className="rounded-xl border border-border/70 bg-muted/20 p-3 text-sm"
                                     >
                                         <div className="flex items-start justify-between gap-3">
                                             <div>
@@ -273,32 +275,5 @@ export default function EoDashboard({
                 </Card>
             </div>
         </>
-    );
-}
-
-function StatCard({
-    icon,
-    label,
-    value,
-    hint,
-}: {
-    icon: React.ReactNode;
-    label: string;
-    value: number | string;
-    hint?: string;
-}) {
-    return (
-        <Card>
-            <CardContent className="pt-6">
-                <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                    {icon}
-                    {label}
-                </p>
-                <p className="mt-2 text-2xl font-bold">{value}</p>
-                {hint && (
-                    <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
-                )}
-            </CardContent>
-        </Card>
     );
 }

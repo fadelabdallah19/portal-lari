@@ -723,7 +723,9 @@ class EventController extends Controller
             ->get();
 
         $registrations->each(fn (Registration $registration) => Mail::to($registration->participant_email)
-            ->send(new EventReminder($registration)));
+            ->queue(new EventReminder($registration)));
+
+        $event->forceFill(['reminder_sent_at' => now()])->save();
 
         return back();
     }
@@ -744,7 +746,7 @@ class EventController extends Controller
         $recipients = $registrations->pluck('participant_email')->filter()->unique()->values();
 
         foreach ($recipients as $email) {
-            Mail::to($email)->send(new EventAnnouncementMail($event->name, $data['subject'], $data['message']));
+            Mail::to($email)->queue(new EventAnnouncementMail($event->name, $data['subject'], $data['message']));
         }
 
         $announcement = EventAnnouncement::query()->create([

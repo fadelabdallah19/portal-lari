@@ -11,6 +11,7 @@ import {
     CardTitle,
 } from '@/components/ui/card';
 import { formatEventDateTime, formatEventPrice } from '@/lib/events';
+import { cancel as cancelOrder } from '@/routes/orders';
 import { index as ticketsIndex } from '@/routes/tickets';
 import { simulate } from '@/routes/orders/payment';
 import type { PaymentOrder } from '@/types';
@@ -34,6 +35,25 @@ export default function OrderPayment({ order, sandbox }: Props) {
         setProcessing(true);
         router.post(
             simulate.url(order.id),
+            {},
+            {
+                onFinish: () => setProcessing(false),
+            },
+        );
+    }
+
+    function cancelPayment() {
+        if (
+            !window.confirm(
+                'Batalkan order ini? Kuota dan kode promo akan dilepas.',
+            )
+        ) {
+            return;
+        }
+
+        setProcessing(true);
+        router.post(
+            cancelOrder.url(order.id),
             {},
             {
                 onFinish: () => setProcessing(false),
@@ -161,6 +181,15 @@ export default function OrderPayment({ order, sandbox }: Props) {
                                             : 'Simulasikan pembayaran sandbox'}
                                     </Button>
                                 )}
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    onClick={cancelPayment}
+                                    disabled={processing}
+                                    className="w-full text-destructive hover:text-destructive sm:w-auto"
+                                >
+                                    Batalkan order
+                                </Button>
                             </div>
                         ) : (
                             <p className="text-sm text-destructive">

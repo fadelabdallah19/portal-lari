@@ -11,4 +11,5 @@ Schedule::call(function () {
 })->daily()->description('Delete expired team invitations');
 
 Schedule::command('orders:expire')->everyFiveMinutes()->withoutOverlapping();
+Schedule::command('events:send-reminders')->daily()->withoutOverlapping();
 Schedule::command('privacy:purge-proofs')->daily()->withoutOverlapping();

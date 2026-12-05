@@ -76,7 +76,7 @@ class ImportEventResults
         $registrationsByBib = $event->registrations()
             ->where('status', RegistrationStatus::Paid)
             ->whereIn('bib', array_keys($resultsByBib))
-            ->get(['id', 'bib'])
+            ->get(['id', 'bib', 'category_id'])
             ->keyBy('bib');
         $unknownBibs = array_diff(array_keys($resultsByBib), $registrationsByBib->keys()->all());
 
@@ -86,21 +86,31 @@ class ImportEventResults
             ]);
         }
 
-        asort($resultsByBib, SORT_NUMERIC);
-        $ranksByBib = [];
-        $position = 0;
-        $previousTime = null;
-        $previousRank = null;
+        $resultsByCategory = [];
 
         foreach ($resultsByBib as $bib => $finishTimeSeconds) {
-            $position++;
+            $categoryId = $registrationsByBib->get($bib)->category_id;
+            $resultsByCategory[$categoryId][$bib] = $finishTimeSeconds;
+        }
 
-            if ($finishTimeSeconds !== $previousTime) {
-                $previousRank = $position;
-                $previousTime = $finishTimeSeconds;
+        $ranksByBib = [];
+
+        foreach ($resultsByCategory as $categoryResults) {
+            asort($categoryResults, SORT_NUMERIC);
+            $position = 0;
+            $previousTime = null;
+            $previousRank = null;
+
+            foreach ($categoryResults as $bib => $finishTimeSeconds) {
+                $position++;
+
+                if ($finishTimeSeconds !== $previousTime) {
+                    $previousRank = $position;
+                    $previousTime = $finishTimeSeconds;
+                }
+
+                $ranksByBib[$bib] = $previousRank;
             }
-
-            $ranksByBib[$bib] = $previousRank;
         }
 
         DB::transaction(function () use ($event, $registrationsByBib, $resultsByBib, $ranksByBib): void {

@@ -49,6 +49,20 @@ export function formatEventDateTime(value: string): string {
     return dateTimeFormatter.format(new Date(value));
 }
 
+export function formatFinishTime(seconds: number | null): string {
+    if (seconds === null) {
+        return '-';
+    }
+
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor((seconds % 3600) / 60);
+    const remainingSeconds = seconds % 60;
+
+    return [hours, minutes, remainingSeconds]
+        .map((value) => value.toString().padStart(2, '0'))
+        .join(':');
+}
+
 export function quotaPercentage(remaining: number, total: number): number {
     if (total <= 0) {
         return 0;

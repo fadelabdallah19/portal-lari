@@ -6,9 +6,11 @@ use App\Actions\Audit\LogAudit;
 use App\Enums\EventStatus;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AdminUpdateEventRequest;
+use App\Mail\ReviewStatusMail;
 use App\Models\Event;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Mail;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -63,6 +65,19 @@ class EventController extends Controller
             'status' => $status->value,
             'review_note' => $request->validated('review_note'),
         ]);
+
+        $event->loadMissing('organizer.user');
+
+        $organizerUser = $event->organizer->user;
+
+        Mail::to($organizerUser->email)->queue(new ReviewStatusMail(
+            recipientName: $organizerUser->name,
+            reviewableName: $event->name,
+            reviewableType: 'event',
+            statusLabel: $status->label(),
+            reviewNote: $request->validated('review_note'),
+            dashboardUrl: route('eo.events.show', $event),
+        ));
 
         return back();
     }

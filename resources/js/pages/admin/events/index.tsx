@@ -24,7 +24,7 @@ const statusLabels: Record<string, string> = {
     draft: 'Draft',
     submitted: 'Menunggu review',
     revision: 'Perlu revisi',
-    published: 'Published',
+    published: 'Tayang',
     closed: 'Ditutup',
     finished: 'Selesai',
 };
@@ -64,7 +64,7 @@ export default function AdminEvents({ events, filters, statuses }: Props) {
                     </h1>
                     <p className="mt-1 text-sm text-muted-foreground">
                         Publikasikan event yang sudah memenuhi syarat. Event
-                        published dan organizer verified tampil di direktori.
+                        tayang dan organizer terverifikasi tampil di direktori.
                     </p>
                 </div>
 
@@ -82,7 +82,7 @@ export default function AdminEvents({ events, filters, statuses }: Props) {
                         <select
                             value={filters.status}
                             onChange={(e) => filterStatus(e.target.value)}
-                            className="flex h-9 w-full max-w-xs rounded-md border border-input bg-transparent px-3 py-1 text-sm"
+                            className="select-input w-full max-w-xs"
                         >
                             <option value="">Semua status</option>
                             {statuses.map((status) => (
@@ -164,7 +164,7 @@ export default function AdminEvents({ events, filters, statuses }: Props) {
                                                     e.target.value,
                                                 )
                                             }
-                                            className="flex h-9 rounded-md border border-input bg-transparent px-3 py-1 text-sm"
+                                            className="select-input w-auto"
                                         >
                                             {statuses.map((status) => (
                                                 <option

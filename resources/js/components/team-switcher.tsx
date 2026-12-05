@@ -84,7 +84,7 @@ export function TeamSwitcher({ inHeader = false }: TeamSwitcherProps) {
                                     : 'truncate font-semibold'
                             }
                         >
-                            {currentTeam?.name ?? 'Select team'}
+                            {currentTeam?.name ?? 'Pilih tim'}
                         </span>
                     </div>
                     <ChevronsUpDown
@@ -144,7 +144,7 @@ export function TeamSwitcher({ inHeader = false }: TeamSwitcherProps) {
                         onSelect={(event) => event.preventDefault()}
                     >
                         <Plus className={inHeader ? 'size-4' : 'h-4 w-4'} />
-                        <span className="text-muted-foreground">New team</span>
+                        <span className="text-muted-foreground">Tim baru</span>
                     </DropdownMenuItem>
                 </CreateTeamModal>
             </DropdownMenuContent>

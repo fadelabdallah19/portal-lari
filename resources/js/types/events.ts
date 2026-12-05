@@ -68,8 +68,24 @@ export type EventDetail = Omit<EventCard, 'categories'> & {
     daySchedule: string | null;
     routeFileAvailable: boolean;
     routeCoordinates: Array<{ latitude: number; longitude: number }>;
+    resultsAvailable: boolean;
     categories: EventCategoryDetail[];
     rpcSlots: RpcSlot[];
+};
+
+export type EventResult = {
+    id: number;
+    rank: number | null;
+    bib: string | null;
+    name: string;
+    finishTimeSeconds: number;
+};
+
+export type EventResultCategory = {
+    id: number;
+    name: string;
+    distance: string;
+    results: EventResult[];
 };
 
 export type EventFilters = {

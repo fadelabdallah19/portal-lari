@@ -5,11 +5,14 @@ use App\Enums\OrderStatus;
 use App\Enums\OrganizerStatus;
 use App\Enums\RegistrationStatus;
 use App\Enums\UserRole;
+use App\Mail\ReviewStatusMail;
+use App\Models\AuditLog;
 use App\Models\Event;
 use App\Models\Order;
 use App\Models\Organizer;
 use App\Models\Registration;
 use App\Models\User;
+use Illuminate\Support\Facades\Mail;
 use Inertia\Testing\AssertableInertia as Assert;
 
 function makeAdmin(): User
@@ -132,4 +135,110 @@ it('forbids non-admin users from the admin panel', function () {
 
     $this->actingAs($runner)->get(route('admin.dashboard'))->assertForbidden();
     $this->actingAs($organizer)->get(route('admin.organizers.index'))->assertForbidden();
+});
+
+it('queues review status emails when reviewing an event', function () {
+    Mail::fake();
+    $admin = makeAdmin();
+    $event = Event::factory()->submitted()->create(['name' => 'Event Review Mail']);
+
+    $this->actingAs($admin)
+        ->patch(route('admin.events.update', $event), [
+            'status' => 'published',
+            'review_note' => 'Silakan tayang.',
+        ])
+        ->assertRedirect();
+
+    Mail::assertQueued(
+        ReviewStatusMail::class,
+        fn (ReviewStatusMail $mail): bool => $mail->reviewableType === 'event'
+            && $mail->reviewableName === 'Event Review Mail',
+    );
+});
+
+it('rejects an organizer, downgrades them to runner, and allows reapplication', function () {
+    Mail::fake();
+    $admin = makeAdmin();
+    $organizer = Organizer::factory()->pending()->create([
+        'name' => 'Komunitas Ditolak',
+    ]);
+    $user = $organizer->user;
+
+    $this->actingAs($admin)
+        ->patch(route('admin.organizers.update', $organizer), [
+            'status' => 'rejected',
+            'review_note' => 'Dokumen tidak valid.',
+        ])
+        ->assertRedirect();
+
+    expect($organizer->refresh()->status)->toBe(OrganizerStatus::Rejected)
+        ->and($user->refresh()->role)->toBe(UserRole::Runner);
+
+    Mail::assertQueued(
+        ReviewStatusMail::class,
+        fn (ReviewStatusMail $mail): bool => $mail->reviewableType === 'organizer'
+            && $mail->statusLabel === 'Ditolak',
+    );
+
+    $this->actingAs($user)
+        ->get(route('organizer.apply'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('organizer/apply')
+            ->where('organizer.status', 'rejected')
+            ->where('organizer.reviewNote', 'Dokumen tidak valid.'));
+});
+
+it('lists and filters audit logs for admins', function () {
+    $admin = makeAdmin();
+    AuditLog::query()->create([
+        'user_id' => $admin->id,
+        'action' => 'event.reviewed',
+        'subject_type' => Event::class,
+        'subject_id' => 10,
+        'meta' => ['status' => 'published'],
+        'ip_address' => '127.0.0.1',
+    ]);
+    AuditLog::query()->create([
+        'user_id' => $admin->id,
+        'action' => 'order.refunded',
+        'subject_type' => null,
+        'subject_id' => null,
+        'meta' => [],
+        'ip_address' => '127.0.0.2',
+    ]);
+
+    $this->actingAs($admin)
+        ->get(route('admin.audit-logs.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->component('admin/audit-logs')
+            ->has('logs.data', 2)
+            ->has('actions', 2));
+
+    $this->actingAs($admin)
+        ->get(route('admin.audit-logs.index', ['action' => 'order.refunded']))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('logs.data', 1)
+            ->where('logs.data.0.action', 'order.refunded')
+            ->where('filters.action', 'order.refunded'));
+});
+
+it('queues review status email when an organizer is verified', function () {
+    Mail::fake();
+    $admin = makeAdmin();
+    $organizer = Organizer::factory()->pending()->create();
+
+    $this->actingAs($admin)
+        ->patch(route('admin.organizers.update', $organizer), [
+            'status' => 'verified',
+        ])
+        ->assertRedirect();
+
+    Mail::assertQueued(
+        ReviewStatusMail::class,
+        fn (ReviewStatusMail $mail): bool => $mail->reviewableType === 'organizer'
+            && $mail->statusLabel === 'Terverifikasi',
+    );
 });

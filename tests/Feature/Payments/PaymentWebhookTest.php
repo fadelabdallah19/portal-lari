@@ -94,7 +94,7 @@ it('marks an order paid and issues bibs through a signed webhook', function () {
         ->and($registration->refresh()->bib)->toStartWith('RUN-')
         ->and(Payment::query()->where('gateway_ref', $payload['gateway_ref'])->first()?->status)->toBe(PaymentStatus::Paid);
 
-    Mail::assertSent(RegistrationPaid::class, 1);
+    Mail::assertQueued(RegistrationPaid::class, 1);
 });
 
 it('is idempotent for repeated gateway references', function () {
@@ -111,7 +111,7 @@ it('is idempotent for repeated gateway references', function () {
         ->and($registration->refresh()->bib)->toBe($firstBib)
         ->and($order->refresh()->status)->toBe(OrderStatus::Paid);
 
-    Mail::assertSent(RegistrationPaid::class, 1);
+    Mail::assertQueued(RegistrationPaid::class, 1);
     expect(DB::table('audit_logs')->where('action', 'payment.paid')->count())->toBe(1);
 });
 
@@ -137,11 +137,11 @@ it('promotes an existing pending payment to paid when the gateway confirms it', 
         ->and($registration->refresh()->bib)->toStartWith('RUN-')
         ->and(Payment::query()->where('gateway_ref', $payload['gateway_ref'])->count())->toBe(1);
 
-    Mail::assertSent(RegistrationPaid::class, 1);
+    Mail::assertQueued(RegistrationPaid::class, 1);
 
     postSignedPaymentWebhook($order, $payload)->assertOk();
 
-    Mail::assertSent(RegistrationPaid::class, 1);
+    Mail::assertQueued(RegistrationPaid::class, 1);
     expect(DB::table('audit_logs')->where('action', 'payment.paid')->count())->toBe(1);
 });
 
@@ -220,7 +220,7 @@ it('allows the order owner to simulate a sandbox payment', function () {
     expect($order->refresh()->status)->toBe(OrderStatus::Paid)
         ->and($registration->refresh()->bib)->not->toBeNull();
 
-    Mail::assertSent(RegistrationPaid::class, 1);
+    Mail::assertQueued(RegistrationPaid::class, 1);
 });
 
 it('forbids another user from viewing or simulating the order', function () {

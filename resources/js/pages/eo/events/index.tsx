@@ -30,7 +30,7 @@ const statusLabels: Record<string, string> = {
     draft: 'Draft',
     submitted: 'Menunggu verifikasi',
     revision: 'Perlu revisi',
-    published: 'Published',
+    published: 'Tayang',
     closed: 'Ditutup',
     finished: 'Selesai',
 };
@@ -227,7 +227,7 @@ export default function EoEventsIndex({
                                                     Number(event.target.value),
                                                 )
                                             }
-                                            className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm"
+                                            className="select-input w-full"
                                         >
                                             {cities.map((city) => (
                                                 <option

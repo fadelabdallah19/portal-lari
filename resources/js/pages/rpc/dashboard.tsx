@@ -8,6 +8,8 @@ import {
     Ticket,
     Users,
 } from 'lucide-react';
+import { PageHeader } from '@/components/page-header';
+import { StatCard } from '@/components/stat-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -41,44 +43,44 @@ export default function RpcDashboard({
             <Head title="Dashboard RPC" />
 
             <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6">
-                <div className="flex flex-wrap items-end justify-between gap-3">
-                    <div>
-                        <h1 className="text-2xl font-bold tracking-tight">
-                            Dashboard RPC
-                        </h1>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                            Pantau event yang ditugaskan dan serah terima race
-                            pack.
-                        </p>
-                    </div>
-                    <Button asChild>
-                        <Link href={rpcIndex()}>
-                            <ScanLine />
-                            Scan RPC
-                        </Link>
-                    </Button>
-                </div>
+                <PageHeader
+                    eyebrow="Petugas race pack"
+                    title="Dashboard RPC"
+                    description="Pantau event yang ditugaskan dan serah terima race pack."
+                    actions={
+                        <Button asChild>
+                            <Link href={rpcIndex()}>
+                                <ScanLine />
+                                Scan RPC
+                            </Link>
+                        </Button>
+                    }
+                />
 
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <StatCard
-                        icon={<CalendarDays className="size-4" />}
+                        icon={<CalendarDays />}
                         label="Event ditugaskan"
                         value={stats.events}
+                        tone="primary"
                     />
                     <StatCard
-                        icon={<Users className="size-4" />}
+                        icon={<Users />}
                         label="Peserta lunas"
                         value={stats.paidRegistrations}
+                        tone="teal"
                     />
                     <StatCard
-                        icon={<CheckCircle2 className="size-4" />}
+                        icon={<CheckCircle2 />}
                         label="Race pack diserahkan"
                         value={stats.handovers}
+                        tone="amber"
                     />
                     <StatCard
-                        icon={<Ticket className="size-4" />}
+                        icon={<Ticket />}
                         label="Sisa race pack"
                         value={stats.remaining}
+                        tone="violet"
                     />
                 </div>
 
@@ -214,27 +216,5 @@ export default function RpcDashboard({
                 </div>
             </div>
         </>
-    );
-}
-
-function StatCard({
-    icon,
-    label,
-    value,
-}: {
-    icon: React.ReactNode;
-    label: string;
-    value: number;
-}) {
-    return (
-        <Card>
-            <CardContent className="pt-6">
-                <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                    {icon}
-                    {label}
-                </p>
-                <p className="mt-2 text-2xl font-bold">{value}</p>
-            </CardContent>
-        </Card>
     );
 }

@@ -124,7 +124,7 @@ class HandlePaymentWebhook
 
             $payment->order->registrations
                 ->each(fn (Registration $registration) => Mail::to($registration->participant_email)
-                    ->send(new RegistrationPaid($registration)));
+                    ->queue(new RegistrationPaid($registration)));
         }
 
         return $payment;

@@ -17,7 +17,11 @@ class OrganizerApplicationRequest extends FormRequest
      */
     public function rules(): array
     {
-        $isRevision = $this->user()?->organizer?->status === OrganizerStatus::Revision;
+        $isRevision = in_array(
+            $this->user()?->organizer?->status,
+            [OrganizerStatus::Revision, OrganizerStatus::Rejected],
+            true,
+        );
         $fileRule = $isRevision ? 'nullable' : 'required';
 
         return [

@@ -83,7 +83,7 @@ const statusLabels: Record<string, string> = {
     draft: 'Draft',
     submitted: 'Menunggu verifikasi',
     revision: 'Perlu revisi',
-    published: 'Published',
+    published: 'Tayang',
     closed: 'Ditutup',
     finished: 'Selesai',
 };
@@ -273,7 +273,7 @@ export default function EoEventShow({
                                             : Number(input.target.value),
                                     )
                                 }
-                                className="h-10 rounded-md border bg-transparent px-3 text-sm"
+                                className="select-input"
                             >
                                 <option value="all">Semua peserta lunas</option>
                                 {event.categories.map((category) => (
@@ -477,7 +477,7 @@ function EventSettings({
                             onChange={(e) =>
                                 form.setData('city_id', Number(e.target.value))
                             }
-                            className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm"
+                            className="select-input w-full"
                         >
                             {cities.map((city) => (
                                 <option key={city.id} value={city.id}>
@@ -708,7 +708,7 @@ function CategorySection({
                                     Number(e.target.value),
                                 )
                             }
-                            className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm"
+                            className="select-input w-full"
                         >
                             {distances.map((distance) => (
                                 <option key={distance.id} value={distance.id}>
@@ -911,7 +911,7 @@ function CategoryCard({
                                     Number(e.target.value),
                                 )
                             }
-                            className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm"
+                            className="select-input w-full"
                         >
                             {distances.map((distance) => (
                                 <option key={distance.id} value={distance.id}>
@@ -1021,7 +1021,7 @@ function CategoryCard({
                             onChange={(e) =>
                                 priceForm.setData('label', e.target.value)
                             }
-                            className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
+                            className="select-input"
                         >
                             <option value="early_bird">Early bird</option>
                             <option value="normal">Normal</option>
@@ -1151,7 +1151,7 @@ function PriceTierRow({
                     onChange={(event) =>
                         form.setData('label', event.target.value)
                     }
-                    className="h-9 rounded-md border bg-transparent px-3 text-sm"
+                    className="select-input"
                 >
                     <option value="early_bird">Early bird</option>
                     <option value="normal">Normal</option>
@@ -1319,7 +1319,7 @@ function PromoSection({ event }: { event: EoEventDetail }) {
                     <select
                         value={form.data.type}
                         onChange={(e) => form.setData('type', e.target.value)}
-                        className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
+                        className="select-input"
                     >
                         <option value="percent">Persen</option>
                         <option value="nominal">Nominal</option>
@@ -1505,7 +1505,7 @@ function StaffSection({
                         onChange={(e) =>
                             form.setData('user_id', Number(e.target.value))
                         }
-                        className="h-9 rounded-md border border-input bg-transparent px-3 text-sm"
+                        className="select-input"
                     >
                         {staffCandidates.map((candidate) => (
                             <option key={candidate.id} value={candidate.id}>

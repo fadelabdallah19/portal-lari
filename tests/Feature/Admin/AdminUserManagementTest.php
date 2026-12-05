@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\OrganizerStatus;
 use App\Enums\UserRole;
 use App\Models\Organizer;
 use App\Models\User;
@@ -125,4 +126,19 @@ it('forbids non-admin users from managing users', function () {
     $this->actingAs($staff)
         ->patch(route('admin.users.update', $runner), ['role' => 'admin'])
         ->assertForbidden();
+});
+
+it('lets an admin change the role of a rejected organizer', function () {
+    $admin = makeAdminUser();
+    $user = User::factory()->create();
+    Organizer::factory()->for($user)->create([
+        'status' => OrganizerStatus::Rejected,
+    ]);
+
+    $this->actingAs($admin)
+        ->patch(route('admin.users.update', $user), ['role' => 'staff'])
+        ->assertRedirect()
+        ->assertSessionHasNoErrors();
+
+    expect($user->refresh()->role)->toBe(UserRole::Staff);
 });

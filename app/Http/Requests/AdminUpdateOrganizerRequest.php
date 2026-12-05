@@ -18,7 +18,7 @@ class AdminUpdateOrganizerRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'status' => ['required', Rule::in(['pending', 'verified', 'revision'])],
+            'status' => ['required', Rule::in(['pending', 'verified', 'revision', 'rejected'])],
             'review_note' => ['nullable', 'string', 'max:2000'],
         ];
     }

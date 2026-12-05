@@ -7,6 +7,8 @@ import {
     Users,
     Wallet,
 } from 'lucide-react';
+import { PageHeader } from '@/components/page-header';
+import { StatCard } from '@/components/stat-card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -50,44 +52,46 @@ export default function AdminDashboard({
             <Head title="Admin" />
 
             <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6">
-                <div className="flex flex-wrap items-end justify-between gap-3">
-                    <div>
-                        <h1 className="text-2xl font-bold tracking-tight">
-                            Admin portal
-                        </h1>
-                        <p className="mt-1 text-sm text-muted-foreground">
-                            Verifikasi penyelenggara dan event, pantau
-                            pendaftaran serta pendapatan.
-                        </p>
-                    </div>
-                    <Button asChild variant="outline">
-                        <Link href={masterDataIndex()}>Kelola master data</Link>
-                    </Button>
-                </div>
+                <PageHeader
+                    eyebrow="Kontrol pusat"
+                    title="Admin portal"
+                    description="Verifikasi penyelenggara dan event, pantau pendaftaran serta pendapatan."
+                    actions={
+                        <Button asChild variant="outline">
+                            <Link href={masterDataIndex()}>
+                                Kelola master data
+                            </Link>
+                        </Button>
+                    }
+                />
 
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <StatCard
-                        icon={<Store className="size-4" />}
+                        icon={<Store />}
                         label="Penyelenggara"
                         value={stats.organizers}
                         hint={`${stats.pendingOrganizers} menunggu verifikasi`}
+                        tone="primary"
                     />
                     <StatCard
-                        icon={<CalendarDays className="size-4" />}
+                        icon={<CalendarDays />}
                         label="Event aktif"
                         value={stats.activeEvents}
                         hint={`${stats.events} total · ${stats.pendingEvents} menunggu review`}
+                        tone="teal"
                     />
                     <StatCard
-                        icon={<Users className="size-4" />}
+                        icon={<Users />}
                         label="Peserta lunas"
                         value={stats.paidRegistrations}
                         hint={`${stats.paidOrders} order dibayar`}
+                        tone="amber"
                     />
                     <StatCard
-                        icon={<Wallet className="size-4" />}
+                        icon={<Wallet />}
                         label="Pendapatan"
                         value={formatEventPrice(stats.revenue)}
+                        tone="violet"
                     />
                 </div>
 
@@ -116,7 +120,7 @@ export default function AdminDashboard({
                                 pendingOrganizers.map((organizer) => (
                                     <div
                                         key={organizer.id}
-                                        className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm"
+                                        className="flex items-center justify-between gap-3 rounded-xl border border-border/70 bg-muted/20 p-3 text-sm"
                                     >
                                         <div>
                                             <p className="font-medium">
@@ -158,7 +162,7 @@ export default function AdminDashboard({
                                 pendingEvents.map((event) => (
                                     <div
                                         key={event.id}
-                                        className="flex items-center justify-between gap-3 rounded-md border p-3 text-sm"
+                                        className="flex items-center justify-between gap-3 rounded-xl border border-border/70 bg-muted/20 p-3 text-sm"
                                     >
                                         <div>
                                             <p className="font-medium">
@@ -181,32 +185,5 @@ export default function AdminDashboard({
                 </div>
             </div>
         </>
-    );
-}
-
-function StatCard({
-    icon,
-    label,
-    value,
-    hint,
-}: {
-    icon: React.ReactNode;
-    label: string;
-    value: number | string;
-    hint?: string;
-}) {
-    return (
-        <Card>
-            <CardContent className="pt-6">
-                <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                    {icon}
-                    {label}
-                </p>
-                <p className="mt-2 text-2xl font-bold">{value}</p>
-                {hint && (
-                    <p className="mt-1 text-xs text-muted-foreground">{hint}</p>
-                )}
-            </CardContent>
-        </Card>
     );
 }

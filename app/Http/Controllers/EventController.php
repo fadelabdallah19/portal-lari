@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Actions\Events\ResolveEventStatus;
 use App\Enums\EventStatus;
 use App\Enums\OrganizerStatus;
+use App\Enums\RegistrationStatus;
 use App\Models\Category;
 use App\Models\City;
 use App\Models\Distance;
@@ -135,6 +136,10 @@ class EventController extends Controller
                 'daySchedule' => $event->day_schedule,
                 'routeFileAvailable' => $this->gpxPath($event) !== null,
                 'routeCoordinates' => $this->routeCoordinates($event),
+                'resultsAvailable' => $event->registrations()
+                    ->where('status', RegistrationStatus::Paid)
+                    ->whereNotNull('finish_time_seconds')
+                    ->exists(),
                 'city' => $event->city->name,
                 'organizer' => $event->organizer->name,
                 'status' => [
@@ -157,6 +162,71 @@ class EventController extends Controller
                         'capacity' => $rpcSlot->capacity,
                         'remainingCapacity' => max(0, $rpcSlot->capacity - $rpcSlot->active_registrations_count),
                     ])
+                    ->values()
+                    ->all(),
+            ],
+        ]);
+    }
+
+    public function results(Event $event): Response
+    {
+        $event->loadMissing(['organizer', 'city']);
+        abort_unless(
+            $event->status === EventStatus::Published
+                && $event->organizer->status === OrganizerStatus::Verified,
+            404,
+        );
+
+        $event->load([
+            'categories' => fn ($query) => $query
+                ->with('distance:id,code')
+                ->orderBy('name'),
+        ]);
+
+        $registrations = $event->registrations()
+            ->where('status', RegistrationStatus::Paid)
+            ->whereNotNull('finish_time_seconds')
+            ->with('category:id,name,distance_id')
+            ->orderBy('category_id')
+            ->orderBy('finish_rank')
+            ->orderBy('finish_time_seconds')
+            ->get([
+                'id',
+                'category_id',
+                'participant_name',
+                'bib',
+                'finish_time_seconds',
+                'finish_rank',
+            ]);
+
+        $resultsByCategory = $registrations->groupBy('category_id');
+
+        return Inertia::render('events/results', [
+            'event' => [
+                'slug' => $event->slug,
+                'name' => $event->name,
+                'startAt' => $event->start_at->toIso8601String(),
+                'venue' => $event->venue,
+                'city' => $event->city->name,
+                'organizer' => $event->organizer->name,
+                'categories' => $event->categories
+                    ->map(fn (Category $category): array => [
+                        'id' => $category->id,
+                        'name' => $category->name,
+                        'distance' => $category->distance->code,
+                        'results' => $resultsByCategory
+                            ->get($category->id, collect())
+                            ->map(fn ($registration): array => [
+                                'id' => $registration->id,
+                                'rank' => $registration->finish_rank,
+                                'bib' => $registration->bib,
+                                'name' => $registration->participant_name,
+                                'finishTimeSeconds' => $registration->finish_time_seconds,
+                            ])
+                            ->values()
+                            ->all(),
+                    ])
+                    ->filter(fn (array $category): bool => $category['results'] !== [])
                     ->values()
                     ->all(),
             ],

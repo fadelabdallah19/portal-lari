@@ -48,19 +48,20 @@ export default function EventCheckout({
     jerseySizes,
     initialCategoryId,
 }: Props) {
+    const isCategoryAvailable = (
+        category: CheckoutEvent['categories'][number],
+    ) => category.remainingQuota > 0 && category.price !== null;
     const requestedCategory = event.categories.find(
         (category) =>
-            category.id === initialCategoryId && category.remainingQuota > 0,
+            category.id === initialCategoryId && isCategoryAvailable(category),
     );
     const firstCategory =
         requestedCategory ??
-        event.categories.find((category) => category.remainingQuota > 0) ??
+        event.categories.find(isCategoryAvailable) ??
         event.categories[0];
     const canRegister =
         event.status.value === 'open' || event.status.value === 'early_bird';
-    const hasAvailableCategory = event.categories.some(
-        (category) => category.remainingQuota > 0,
-    );
+    const hasAvailableCategory = event.categories.some(isCategoryAvailable);
     const hasAvailableJerseyStock = jerseySizes.some(
         (option) => option.remaining > 0,
     );
@@ -206,11 +207,16 @@ export default function EventCheckout({
                                     <option
                                         key={category.id}
                                         value={category.id}
-                                        disabled={category.remainingQuota <= 0}
+                                        disabled={
+                                            !isCategoryAvailable(category)
+                                        }
                                     >
                                         {category.name} · {category.distance} ·{' '}
                                         {formatEventPrice(category.price)} ·
                                         sisa {category.remainingQuota}
+                                        {category.price === null
+                                            ? ' · harga belum dibuka'
+                                            : ''}
                                     </option>
                                 ))}
                             </select>

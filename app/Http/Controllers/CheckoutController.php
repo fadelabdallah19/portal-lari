@@ -49,9 +49,14 @@ class CheckoutController extends Controller
         $status = $resolveEventStatus->handle($event, $remainingQuota);
 
         $requestedCategoryId = $request->integer('category');
-        $initialCategoryId = $event->categories->contains(
-            fn (Category $category) => $category->id === $requestedCategoryId,
-        ) ? $requestedCategoryId : null;
+        $requestedCategory = $event->categories->firstWhere('id', $requestedCategoryId);
+        $initialCategoryId = $requestedCategory !== null
+            && $requestedCategory->priceTiers->contains(
+                fn (PriceTier $priceTier) => $priceTier->starts_on->lte($today)
+                    && $priceTier->ends_on->gte($today),
+            )
+                ? $requestedCategoryId
+                : null;
 
         $preparedJerseyStock = $event->jerseyStocks->pluck('prepared', 'size');
         $usedJerseyStock = Registration::query()

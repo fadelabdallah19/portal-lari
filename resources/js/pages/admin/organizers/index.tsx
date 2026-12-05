@@ -21,17 +21,20 @@ const statusLabels: Record<string, string> = {
     pending: 'Menunggu',
     verified: 'Terverifikasi',
     revision: 'Perlu revisi',
+    rejected: 'Ditolak',
 };
 
 export default function AdminOrganizers({ organizers }: Props) {
     function review(
         organizer: AdminOrganizer,
-        status: 'verified' | 'revision' | 'pending',
+        status: 'verified' | 'revision' | 'pending' | 'rejected',
     ) {
         const reviewNote =
             status === 'revision'
                 ? (window.prompt('Catatan revisi untuk penyelenggara:') ?? '')
-                : '';
+                : status === 'rejected'
+                  ? (window.prompt('Alasan penolakan penyelenggara:') ?? '')
+                  : '';
 
         router.patch(
             update.url(organizer.id),
@@ -135,6 +138,17 @@ export default function AdminOrganizers({ organizers }: Props) {
                                         >
                                             <RotateCcw />
                                             Minta revisi
+                                        </Button>
+                                        <Button
+                                            size="sm"
+                                            variant="ghost"
+                                            className="text-destructive hover:text-destructive"
+                                            onClick={() =>
+                                                review(organizer, 'rejected')
+                                            }
+                                        >
+                                            <X />
+                                            Tolak
                                         </Button>
                                         {organizer.status !== 'pending' && (
                                             <Button

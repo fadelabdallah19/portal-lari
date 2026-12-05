@@ -1,8 +1,10 @@
 <?php
 
+use App\Http\Controllers\Admin\AuditLogController as AdminAuditLogController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\EventController as AdminEventController;
 use App\Http\Controllers\Admin\MasterDataController;
+use App\Http\Controllers\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Admin\OrganizerController as AdminOrganizerController;
 use App\Http\Controllers\Admin\OrganizerDocumentController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
@@ -12,6 +14,7 @@ use App\Http\Controllers\Eo\DashboardController as EoDashboardController;
 use App\Http\Controllers\Eo\EventController as EoEventController;
 use App\Http\Controllers\Eo\EventDocumentController;
 use App\Http\Controllers\EventController;
+use App\Http\Controllers\OrderController;
 use App\Http\Controllers\OrganizerApplicationController;
 use App\Http\Controllers\PaymentController;
 use App\Http\Controllers\Rpc\DashboardController as RpcDashboardController;
@@ -25,6 +28,7 @@ Route::get('/', [EventController::class, 'index'])->name('home');
 
 Route::get('/events', [EventController::class, 'index'])->name('events.index');
 Route::get('/events/{event:slug}', [EventController::class, 'show'])->name('events.show');
+Route::get('/events/{event:slug}/results', [EventController::class, 'results'])->name('events.results');
 Route::get('/events/{event:slug}/route-file', [EventController::class, 'routeFile'])->name('events.route-file');
 
 Route::post('payments/webhook', [PaymentController::class, 'webhook'])->name('payments.webhook');
@@ -35,6 +39,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::get('orders/{order}/payment', [PaymentController::class, 'show'])->name('orders.payment');
     Route::post('orders/{order}/payment/simulate', [PaymentController::class, 'simulate'])->name('orders.payment.simulate');
+    Route::post('orders/{order}/cancel', [OrderController::class, 'cancel'])->name('orders.cancel');
 
     Route::get('me/tickets', [TicketController::class, 'index'])->name('tickets.index');
     Route::get('me/tickets/{registration}', [TicketController::class, 'show'])->name('tickets.show');
@@ -100,6 +105,10 @@ Route::middleware(['auth', 'verified', 'role:admin'])
         Route::get('organizers/{organizer}/documents/{document}', [OrganizerDocumentController::class, 'show'])->whereNumber('document')->name('organizers.documents.show');
         Route::get('users', [AdminUserController::class, 'index'])->name('users.index');
         Route::patch('users/{user}', [AdminUserController::class, 'update'])->name('users.update');
+        Route::get('orders', [AdminOrderController::class, 'index'])->name('orders.index');
+        Route::post('orders/{order}/cancel', [AdminOrderController::class, 'cancel'])->name('orders.cancel');
+        Route::post('orders/{order}/refund', [AdminOrderController::class, 'refund'])->name('orders.refund');
+        Route::get('audit-logs', [AdminAuditLogController::class, 'index'])->name('audit-logs.index');
         Route::get('events', [AdminEventController::class, 'index'])->name('events.index');
         Route::get('events/{event}/documents/{document}', [EventDocumentController::class, 'show'])->name('events.documents.show');
         Route::patch('events/{event}', [AdminEventController::class, 'update'])->name('events.update');

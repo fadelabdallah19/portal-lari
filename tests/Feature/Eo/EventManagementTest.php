@@ -4,6 +4,7 @@ use App\Enums\EventStatus;
 use App\Enums\RacepackStatus;
 use App\Enums\RegistrationStatus;
 use App\Enums\UserRole;
+use App\Mail\EventAnnouncementMail;
 use App\Mail\EventReminder;
 use App\Models\Category;
 use App\Models\City;
@@ -309,7 +310,7 @@ it('shows the race pack dashboard and sends reminders', function () {
         ->post(route('eo.reminders', $event))
         ->assertRedirect();
 
-    Mail::assertSent(EventReminder::class, 1);
+    Mail::assertQueued(EventReminder::class, 1);
 });
 
 it('tracks race pack preparation in order and leaves collection to RPC staff', function () {
@@ -384,4 +385,40 @@ it('forbids unverified organizers from creating events', function () {
             'venue' => 'Lapangan',
         ])
         ->assertForbidden();
+});
+
+it('queues announcements to paid participants', function () {
+    Mail::fake();
+    ['organizer' => $organizer] = makeVerifiedOrganizer();
+    $event = makeOrganizerEvent($organizer);
+    $category = Category::factory()->for($event)->create();
+    Registration::factory()->for($event)->for($category)->paid()->create([
+        'participant_email' => 'peserta@example.test',
+    ]);
+    Registration::factory()->for($event)->for($category)->create([
+        'participant_email' => 'pending@example.test',
+    ]);
+
+    $this->actingAs($organizer)
+        ->post(route('eo.announcements.store', $event), [
+            'subject' => 'Info race pack',
+            'message' => 'Race pack dapat diambil H-1.',
+        ])
+        ->assertRedirect();
+
+    Mail::assertQueued(
+        EventAnnouncementMail::class,
+        fn (EventAnnouncementMail $mail): bool => $mail->eventName === $event->name
+            && $mail->hasTo('peserta@example.test'),
+    );
+    Mail::assertNotQueued(
+        EventAnnouncementMail::class,
+        fn (EventAnnouncementMail $mail): bool => $mail->hasTo('pending@example.test'),
+    );
+
+    $this->assertDatabaseHas('event_announcements', [
+        'event_id' => $event->id,
+        'subject' => 'Info race pack',
+        'recipient_count' => 1,
+    ]);
 });

@@ -270,3 +270,26 @@ it('requires authentication to checkout', function () {
     $this->get(route('events.checkout.create', $event->slug))
         ->assertRedirect(route('login'));
 });
+
+it('does not preselect a category without an active price tier', function () {
+    ['event' => $event, 'user' => $user] = makeCheckoutContext();
+    $futureCategory = Category::factory()->for($event)->create([
+        'quota' => 50,
+        'min_age' => 17,
+    ]);
+    PriceTier::factory()->for($futureCategory)->create([
+        'price' => 300_000,
+        'starts_on' => now()->addDays(2)->toDateString(),
+        'ends_on' => now()->addMonth()->toDateString(),
+    ]);
+
+    $this->actingAs($user)
+        ->get(route('events.checkout.create', [
+            'event' => $event->slug,
+            'category' => $futureCategory->id,
+        ]))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('initialCategoryId', null)
+            ->has('event.categories', 2));
+});

@@ -4,10 +4,13 @@ namespace App\Http\Controllers\Admin;
 
 use App\Actions\Audit\LogAudit;
 use App\Enums\OrganizerStatus;
+use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\AdminUpdateOrganizerRequest;
+use App\Mail\ReviewStatusMail;
 use App\Models\Organizer;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Support\Facades\Mail;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -59,10 +62,27 @@ class OrganizerController extends Controller
             'verified_at' => $status === OrganizerStatus::Verified ? now() : null,
         ]);
 
+        if ($status === OrganizerStatus::Rejected) {
+            $organizer->user->forceFill(['role' => UserRole::Runner])->save();
+        }
+
         $logAudit->handle($request->user(), 'organizer.reviewed', $organizer, [
             'status' => $status->value,
             'review_note' => $request->validated('review_note'),
         ]);
+
+        $organizer->loadMissing('user');
+
+        Mail::to($organizer->user->email)->queue(new ReviewStatusMail(
+            recipientName: $organizer->user->name,
+            reviewableName: $organizer->name,
+            reviewableType: 'organizer',
+            statusLabel: $status->label(),
+            reviewNote: $request->validated('review_note'),
+            dashboardUrl: in_array($status, [OrganizerStatus::Rejected, OrganizerStatus::Revision], true)
+                ? route('organizer.apply')
+                : route('eo.dashboard'),
+        ));
 
         return back();
     }

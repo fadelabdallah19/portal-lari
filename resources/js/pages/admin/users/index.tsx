@@ -46,6 +46,7 @@ const organizerStatusLabels: Record<string, string> = {
     pending: 'Organizer menunggu verifikasi',
     verified: 'Organizer terverifikasi',
     revision: 'Organizer perlu revisi',
+    rejected: 'Organizer ditolak',
 };
 
 export default function AdminUsers({ users, filters }: Props) {
@@ -109,7 +110,7 @@ export default function AdminUsers({ users, filters }: Props) {
                         aria-label="Filter role"
                         value={filters.role}
                         onChange={(event) => changeRole(event.target.value)}
-                        className="flex h-9 rounded-md border border-input bg-transparent px-3 py-1 text-sm"
+                        className="select-input w-full sm:w-auto"
                     >
                         {Object.entries(roleFilterLabels).map(
                             ([value, label]) => (
@@ -202,7 +203,7 @@ function UserRow({
                                 form.setData('role', event.target.value)
                             }
                             disabled={isCurrentUser}
-                            className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm disabled:opacity-50"
+                            className="select-input w-full"
                         >
                             {user.role === 'organizer' && (
                                 <option value="organizer">
