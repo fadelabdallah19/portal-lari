@@ -3,6 +3,7 @@
 use App\Enums\OrderStatus;
 use App\Enums\PromoType;
 use App\Enums\RegistrationStatus;
+use App\Enums\UserRole;
 use App\Models\Category;
 use App\Models\Event;
 use App\Models\JerseySize;
@@ -73,6 +74,21 @@ it('shows the checkout page for a published event', function () {
             ->where('jerseySizes.0.size', 'M')
             ->where('jerseySizes.0.remaining', 100)
             ->where('runner.email', $user->email));
+});
+
+it('forbids users with organizer role from registering for any event', function () {
+    ['event' => $event, 'category' => $category, 'user' => $organizer] = makeCheckoutContext();
+    $organizer->forceFill(['role' => UserRole::Organizer])->save();
+
+    $this->actingAs($organizer)
+        ->get(route('events.checkout.create', $event->slug))
+        ->assertForbidden();
+
+    $this->actingAs($organizer)
+        ->post(route('events.checkout.store', $event->slug), checkoutPayload($category))
+        ->assertForbidden();
+
+    expect(Order::query()->count())->toBe(0);
 });
 
 it('preselects the requested category on checkout', function () {

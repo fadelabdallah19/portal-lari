@@ -1,16 +1,12 @@
 <?php
 
 use App\Enums\EventStatus;
-use App\Enums\OrderStatus;
 use App\Enums\OrganizerStatus;
-use App\Enums\RegistrationStatus;
 use App\Enums\UserRole;
 use App\Mail\ReviewStatusMail;
 use App\Models\AuditLog;
 use App\Models\Event;
-use App\Models\Order;
 use App\Models\Organizer;
-use App\Models\Registration;
 use App\Models\User;
 use Illuminate\Support\Facades\Mail;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -23,18 +19,10 @@ function makeAdmin(): User
     return $admin;
 }
 
-it('shows platform stats and pending reviews on the admin dashboard', function () {
+it('shows organizer and event stats plus pending reviews on the admin dashboard', function () {
     $admin = makeAdmin();
     Organizer::factory()->pending()->create();
     Event::factory()->submitted()->create();
-    $paidOrder = Order::factory()->create([
-        'status' => OrderStatus::Paid,
-        'total' => 250_000,
-    ]);
-    Registration::factory()
-        ->for($paidOrder)
-        ->paid()
-        ->create(['status' => RegistrationStatus::Paid]);
 
     $this->actingAs($admin)
         ->get(route('admin.dashboard'))
@@ -43,9 +31,9 @@ it('shows platform stats and pending reviews on the admin dashboard', function (
             ->component('admin/dashboard')
             ->where('stats.pendingOrganizers', 1)
             ->where('stats.pendingEvents', 1)
-            ->where('stats.paidOrders', 1)
-            ->where('stats.revenue', 250_000)
-            ->where('stats.paidRegistrations', 1)
+            ->missing('stats.paidOrders')
+            ->missing('stats.revenue')
+            ->missing('stats.paidRegistrations')
             ->has('pendingOrganizers', 1)
             ->has('pendingEvents', 1));
 });

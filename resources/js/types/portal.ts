@@ -318,6 +318,32 @@ export type EoStaff = {
     desk: string;
 };
 
+export type EoStaffRequest = {
+    id: number;
+    name: string;
+    email: string;
+    desk: string;
+    status: string;
+    reviewNote: string | null;
+    createdAt: string | null;
+};
+
+export type AdminStaffRequest = {
+    id: number;
+    event: string;
+    requester: string;
+    requesterEmail: string;
+    user: string | null;
+    name: string;
+    email: string;
+    desk: string;
+    status: string;
+    reviewNote: string | null;
+    reviewer: string | null;
+    reviewedAt: string | null;
+    createdAt: string | null;
+};
+
 export type EoJerseyStock = {
     size: string;
     prepared: number;
@@ -345,6 +371,7 @@ export type EoEventDetail = {
     rpcSlots: EoRpcSlot[];
     promoCodes: EoPromoCode[];
     staff: EoStaff[];
+    staffRequests: EoStaffRequest[];
     jerseyStocks: EoJerseyStock[];
     stats: {
         paidRegistrations: number;
@@ -390,9 +417,6 @@ export type AdminStats = {
     events: number;
     activeEvents: number;
     pendingEvents: number;
-    paidOrders: number;
-    revenue: number;
-    paidRegistrations: number;
 };
 
 export type AdminOrganizer = {
@@ -432,7 +456,7 @@ export type AdminEvent = {
     };
 };
 
-export type AdminOrder = {
+export type OrderSummary = {
     id: number;
     code: string;
     status: string;

@@ -4,15 +4,16 @@ use App\Http\Controllers\Admin\AuditLogController as AdminAuditLogController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\EventController as AdminEventController;
 use App\Http\Controllers\Admin\MasterDataController;
-use App\Http\Controllers\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Admin\OrganizerController as AdminOrganizerController;
 use App\Http\Controllers\Admin\OrganizerDocumentController;
+use App\Http\Controllers\Admin\StaffRequestController as AdminStaffRequestController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\CheckoutController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Eo\DashboardController as EoDashboardController;
 use App\Http\Controllers\Eo\EventController as EoEventController;
 use App\Http\Controllers\Eo\EventDocumentController;
+use App\Http\Controllers\Eo\OrderController as EoOrderController;
 use App\Http\Controllers\EventController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\OrganizerApplicationController;
@@ -65,6 +66,8 @@ Route::middleware(['auth', 'verified', 'role:organizer,admin'])
     ->name('eo.')
     ->group(function () {
         Route::get('/', EoDashboardController::class)->name('dashboard');
+        Route::get('orders', [EoOrderController::class, 'index'])->name('orders.index');
+        Route::post('orders/{order}/refund', [EoOrderController::class, 'refund'])->name('orders.refund');
         Route::get('events', [EoEventController::class, 'index'])->name('events.index');
         Route::post('events', [EoEventController::class, 'store'])->name('events.store');
         Route::get('events/{event}', [EoEventController::class, 'show'])->name('events.show');
@@ -84,6 +87,7 @@ Route::middleware(['auth', 'verified', 'role:organizer,admin'])
         Route::post('events/{event}/rpc-slots', [EoEventController::class, 'storeRpcSlot'])->name('rpc-slots.store');
         Route::delete('events/{event}/rpc-slots/{rpcSlot}', [EoEventController::class, 'destroyRpcSlot'])->name('rpc-slots.destroy');
         Route::post('events/{event}/staff', [EoEventController::class, 'storeStaff'])->name('staff.store');
+        Route::post('events/{event}/staff-requests', [EoEventController::class, 'requestStaff'])->name('staff-requests.store');
         Route::delete('events/{event}/staff/{staffAssignment}', [EoEventController::class, 'destroyStaff'])->name('staff.destroy');
         Route::patch('events/{event}/jersey-stocks', [EoEventController::class, 'updateJerseyStock'])->name('jersey-stocks.update');
         Route::get('events/{event}/participants.csv', [EoEventController::class, 'exportParticipants'])->name('participants.export');
@@ -105,9 +109,9 @@ Route::middleware(['auth', 'verified', 'role:admin'])
         Route::get('organizers/{organizer}/documents/{document}', [OrganizerDocumentController::class, 'show'])->whereNumber('document')->name('organizers.documents.show');
         Route::get('users', [AdminUserController::class, 'index'])->name('users.index');
         Route::patch('users/{user}', [AdminUserController::class, 'update'])->name('users.update');
-        Route::get('orders', [AdminOrderController::class, 'index'])->name('orders.index');
-        Route::post('orders/{order}/cancel', [AdminOrderController::class, 'cancel'])->name('orders.cancel');
-        Route::post('orders/{order}/refund', [AdminOrderController::class, 'refund'])->name('orders.refund');
+        Route::get('staff-requests', [AdminStaffRequestController::class, 'index'])->name('staff-requests.index');
+        Route::patch('staff-requests/{staffRequest}/approve', [AdminStaffRequestController::class, 'approve'])->name('staff-requests.approve');
+        Route::patch('staff-requests/{staffRequest}/reject', [AdminStaffRequestController::class, 'reject'])->name('staff-requests.reject');
         Route::get('audit-logs', [AdminAuditLogController::class, 'index'])->name('audit-logs.index');
         Route::get('events', [AdminEventController::class, 'index'])->name('events.index');
         Route::get('events/{event}/documents/{document}', [EventDocumentController::class, 'show'])->name('events.documents.show');

@@ -3,14 +3,10 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Enums\EventStatus;
-use App\Enums\OrderStatus;
 use App\Enums\OrganizerStatus;
-use App\Enums\RegistrationStatus;
 use App\Http\Controllers\Controller;
 use App\Models\Event;
-use App\Models\Order;
 use App\Models\Organizer;
-use App\Models\Registration;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -25,9 +21,6 @@ class DashboardController extends Controller
                 'events' => Event::query()->count(),
                 'activeEvents' => Event::query()->where('status', EventStatus::Published)->count(),
                 'pendingEvents' => Event::query()->where('status', EventStatus::Submitted)->count(),
-                'paidOrders' => Order::query()->where('status', OrderStatus::Paid)->count(),
-                'revenue' => (int) Order::query()->where('status', OrderStatus::Paid)->sum('total'),
-                'paidRegistrations' => Registration::query()->where('status', RegistrationStatus::Paid)->count(),
             ],
             'pendingOrganizers' => Organizer::query()
                 ->where('status', OrganizerStatus::Pending)

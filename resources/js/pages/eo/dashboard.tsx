@@ -24,6 +24,7 @@ import {
     index as eoEventsIndex,
     show as eoEventShow,
 } from '@/routes/eo/events';
+import { index as eoOrdersIndex } from '@/routes/eo/orders';
 import { apply as organizerApply } from '@/routes/organizer';
 import type {
     EoAttentionEvent,
@@ -65,9 +66,14 @@ export default function EoDashboard({
                     title="Dashboard EO"
                     description="Pantau event, peserta, dan race pack yang kamu kelola."
                     actions={
-                        <Button asChild variant="outline">
-                            <Link href={eoEventsIndex()}>Kelola event</Link>
-                        </Button>
+                        <div className="flex flex-wrap gap-2">
+                            <Button asChild variant="outline">
+                                <Link href={eoOrdersIndex()}>Pesanan</Link>
+                            </Button>
+                            <Button asChild variant="outline">
+                                <Link href={eoEventsIndex()}>Kelola event</Link>
+                            </Button>
+                        </div>
                     }
                 />
 

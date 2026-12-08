@@ -6,6 +6,7 @@ use App\Actions\Events\ResolveEventStatus;
 use App\Enums\EventStatus;
 use App\Enums\OrganizerStatus;
 use App\Enums\RegistrationStatus;
+use App\Enums\UserRole;
 use App\Models\Category;
 use App\Models\City;
 use App\Models\Distance;
@@ -93,7 +94,7 @@ class EventController extends Controller
     /**
      * Display the public event detail page.
      */
-    public function show(Event $event, ResolveEventStatus $resolveEventStatus): Response
+    public function show(Request $request, Event $event, ResolveEventStatus $resolveEventStatus): Response
     {
         $event->loadMissing('organizer');
 
@@ -142,6 +143,7 @@ class EventController extends Controller
                     ->exists(),
                 'city' => $event->city->name,
                 'organizer' => $event->organizer->name,
+                'isOrganizer' => $request->user()?->role === UserRole::Organizer,
                 'status' => [
                     'value' => $status->value,
                     'label' => $status->label(),

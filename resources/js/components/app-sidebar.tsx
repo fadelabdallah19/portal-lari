@@ -7,6 +7,7 @@ import {
     ScanLine,
     Store,
     Ticket,
+    UserPlus,
     Users,
 } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
@@ -25,10 +26,11 @@ import { dashboardUrlFor } from '@/lib/navigation';
 import { dashboard as adminDashboard } from '@/routes/admin';
 import { index as adminEventsIndex } from '@/routes/admin/events';
 import { index as adminMasterDataIndex } from '@/routes/admin/master-data';
-import { index as adminOrdersIndex } from '@/routes/admin/orders';
 import { index as adminOrganizersIndex } from '@/routes/admin/organizers';
+import { index as adminStaffRequestsIndex } from '@/routes/admin/staff-requests';
 import { index as adminUsersIndex } from '@/routes/admin/users';
 import { index as eoEventsIndex } from '@/routes/eo/events';
+import { index as eoOrdersIndex } from '@/routes/eo/orders';
 import { index as eventsIndex } from '@/routes/events';
 import { apply as organizerApply } from '@/routes/organizer';
 import { index as rpcIndex } from '@/routes/rpc';
@@ -64,9 +66,9 @@ export function AppSidebar() {
                       icon: Users,
                   },
                   {
-                      title: 'Pesanan',
-                      href: adminOrdersIndex(),
-                      icon: ReceiptText,
+                      title: 'Petugas RPC',
+                      href: adminStaffRequestsIndex(),
+                      icon: UserPlus,
                   },
                   {
                       title: 'Data Master',
@@ -116,6 +118,11 @@ export function AppSidebar() {
             title: 'Panel EO',
             href: eoEventsIndex(),
             icon: Store,
+        });
+        mainNavItems.push({
+            title: 'Pesanan',
+            href: eoOrdersIndex(),
+            icon: ReceiptText,
         });
     }
 

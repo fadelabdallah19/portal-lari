@@ -7,6 +7,7 @@ use App\Actions\Events\ResolveEventStatus;
 use App\Enums\EventStatus;
 use App\Enums\OrganizerStatus;
 use App\Enums\RegistrationStatus;
+use App\Enums\UserRole;
 use App\Http\Requests\CheckoutRequest;
 use App\Models\Category;
 use App\Models\Event;
@@ -25,6 +26,7 @@ class CheckoutController extends Controller
     public function create(Request $request, Event $event, ResolveEventStatus $resolveEventStatus): Response
     {
         $this->ensureVisible($event);
+        $this->ensureNotOrganizer($request);
 
         $event->load([
             'city:id,name',
@@ -129,6 +131,7 @@ class CheckoutController extends Controller
     public function store(CheckoutRequest $request, Event $event, CreateOrder $createOrder): RedirectResponse
     {
         $this->ensureVisible($event);
+        $this->ensureNotOrganizer($request);
 
         $order = $createOrder->handle($request->user(), $event, $request->checkoutData());
 
@@ -143,6 +146,15 @@ class CheckoutController extends Controller
             $event->status === EventStatus::Published
                 && $event->organizer->status === OrganizerStatus::Verified,
             404,
+        );
+    }
+
+    private function ensureNotOrganizer(Request $request): void
+    {
+        abort_if(
+            $request->user()?->role === UserRole::Organizer,
+            403,
+            'Akun penyelenggara tidak dapat mendaftar ke event.',
         );
     }
 }

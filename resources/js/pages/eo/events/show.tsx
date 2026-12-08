@@ -49,6 +49,7 @@ import {
     destroy as destroyStaff,
     store as storeStaff,
 } from '@/routes/eo/staff';
+import { store as requestStaff } from '@/routes/eo/staff-requests';
 import { update as updateJerseyStock } from '@/routes/eo/jersey-stocks';
 import { store as storeAnnouncement } from '@/routes/eo/announcements';
 import { show as eventDocument } from '@/routes/eo/events/documents';
@@ -69,6 +70,7 @@ import type {
     EoPromoCode,
     EoRpcSlot,
     EoStaff,
+    EoStaffRequest,
 } from '@/types';
 
 type Props = {
@@ -1450,11 +1452,24 @@ function StaffSection({
         user_id: staffCandidates[0]?.id ?? 0,
         desk: 'Meja 1',
     });
+    const requestForm = useForm({
+        name: '',
+        email: '',
+        desk: 'Meja 1',
+    });
 
     function submit(formEvent: FormEvent<HTMLFormElement>) {
         formEvent.preventDefault();
         form.post(storeStaff.url(event.id), {
             preserveScroll: true,
+        });
+    }
+
+    function submitRequest(formEvent: FormEvent<HTMLFormElement>) {
+        formEvent.preventDefault();
+        requestForm.post(requestStaff.url(event.id), {
+            preserveScroll: true,
+            onSuccess: () => requestForm.reset(),
         });
     }
 
@@ -1464,7 +1479,8 @@ function StaffSection({
                 <CardTitle>Petugas RPC</CardTitle>
                 <CardDescription>
                     Petugas hanya dapat memindai peserta pada event yang
-                    ditugaskan.
+                    ditugaskan. Jika petugas belum punya akses RPC, ajukan lewat
+                    form di bawah untuk disetujui admin.
                 </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -1523,6 +1539,123 @@ function StaffSection({
                         Tugaskan
                     </Button>
                 </form>
+
+                <div className="space-y-3 rounded-lg border border-dashed p-4">
+                    <div>
+                        <p className="font-medium">Ajukan petugas baru</p>
+                        <p className="text-sm text-muted-foreground">
+                            Petugas tanpa akun akan dibuatkan akun setelah
+                            disetujui admin.
+                        </p>
+                    </div>
+
+                    <form
+                        onSubmit={submitRequest}
+                        className="grid gap-3 sm:grid-cols-4"
+                    >
+                        <Input
+                            value={requestForm.data.name}
+                            onChange={(e) =>
+                                requestForm.setData('name', e.target.value)
+                            }
+                            placeholder="Nama petugas"
+                        />
+                        <Input
+                            type="email"
+                            value={requestForm.data.email}
+                            onChange={(e) =>
+                                requestForm.setData('email', e.target.value)
+                            }
+                            placeholder="Email petugas"
+                        />
+                        <Input
+                            value={requestForm.data.desk}
+                            onChange={(e) =>
+                                requestForm.setData('desk', e.target.value)
+                            }
+                            placeholder="Meja"
+                        />
+                        <Button
+                            type="submit"
+                            variant="outline"
+                            disabled={requestForm.processing}
+                        >
+                            <Plus />
+                            Ajukan
+                        </Button>
+                    </form>
+
+                    {requestForm.errors.name && (
+                        <p className="text-sm text-destructive">
+                            {requestForm.errors.name}
+                        </p>
+                    )}
+                    {requestForm.errors.email && (
+                        <p className="text-sm text-destructive">
+                            {requestForm.errors.email}
+                        </p>
+                    )}
+                    {requestForm.errors.desk && (
+                        <p className="text-sm text-destructive">
+                            {requestForm.errors.desk}
+                        </p>
+                    )}
+
+                    {event.staffRequests.length > 0 && (
+                        <div className="space-y-2 pt-2">
+                            <p className="text-sm font-medium">
+                                Pengajuan petugas
+                            </p>
+                            {event.staffRequests.map(
+                                (staffRequest: EoStaffRequest) => (
+                                    <div
+                                        key={staffRequest.id}
+                                        className="rounded-md border bg-muted/20 px-3 py-2 text-sm"
+                                    >
+                                        <div className="flex flex-wrap items-start justify-between gap-2">
+                                            <div>
+                                                <p className="font-medium">
+                                                    {staffRequest.name}
+                                                </p>
+                                                <p className="text-muted-foreground">
+                                                    {staffRequest.email} ·{' '}
+                                                    {staffRequest.desk}
+                                                </p>
+                                                {staffRequest.reviewNote && (
+                                                    <p className="mt-1 text-xs text-muted-foreground">
+                                                        Catatan admin:{' '}
+                                                        {
+                                                            staffRequest.reviewNote
+                                                        }
+                                                    </p>
+                                                )}
+                                            </div>
+                                            <Badge
+                                                variant={
+                                                    staffRequest.status ===
+                                                    'approved'
+                                                        ? 'default'
+                                                        : staffRequest.status ===
+                                                            'rejected'
+                                                          ? 'destructive'
+                                                          : 'outline'
+                                                }
+                                            >
+                                                {staffRequest.status ===
+                                                'approved'
+                                                    ? 'Disetujui'
+                                                    : staffRequest.status ===
+                                                        'rejected'
+                                                      ? 'Ditolak'
+                                                      : 'Menunggu admin'}
+                                            </Badge>
+                                        </div>
+                                    </div>
+                                ),
+                            )}
+                        </div>
+                    )}
+                </div>
             </CardContent>
         </Card>
     );

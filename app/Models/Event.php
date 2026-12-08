@@ -134,6 +134,14 @@ class Event extends Model
     }
 
     /**
+     * @return HasMany<StaffRequest, $this>
+     */
+    public function staffRequests(): HasMany
+    {
+        return $this->hasMany(StaffRequest::class);
+    }
+
+    /**
      * @return HasMany<JerseyStock, $this>
      */
     public function jerseyStocks(): HasMany

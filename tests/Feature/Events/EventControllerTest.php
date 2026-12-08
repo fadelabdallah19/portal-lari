@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\EventStatus;
+use App\Enums\UserRole;
 use App\Models\Category;
 use App\Models\City;
 use App\Models\Distance;
@@ -10,6 +11,7 @@ use App\Models\PriceTier;
 use App\Models\RacepackItem;
 use App\Models\Registration;
 use App\Models\RpcSlot;
+use App\Models\User;
 use Illuminate\Support\Carbon;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -194,6 +196,7 @@ test('event detail exposes categories price tiers race pack and rpc slots', func
         ->assertInertia(fn (Assert $page) => $page
             ->component('events/show')
             ->where('event.slug', $event->slug)
+            ->where('event.isOrganizer', false)
             ->where('event.status.value', 'open')
             ->where('event.startingPrice', 250_000)
             ->where('event.totalQuota', 5)
@@ -207,6 +210,19 @@ test('event detail exposes categories price tiers race pack and rpc slots', func
             ->where('event.categories.0.racepackItems.0', 'Jersey')
             ->where('event.rpcSlots.0.capacity', 20)
             ->where('event.rpcSlots.0.remainingCapacity', 20)
+        );
+});
+
+test('event detail marks organizer accounts in the event payload', function () {
+    $event = Event::factory()->create();
+    $organizer = User::factory()->create();
+    $organizer->forceFill(['role' => UserRole::Organizer])->save();
+
+    $this->actingAs($organizer)
+        ->get(route('events.show', $event->slug))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('event.isOrganizer', true)
         );
 });
 

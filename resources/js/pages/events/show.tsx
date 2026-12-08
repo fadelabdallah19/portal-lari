@@ -41,8 +41,10 @@ type Props = {
 };
 
 export default function EventShow({ event }: Props) {
+    const isOrganizer = event.isOrganizer;
     const canRegister =
-        event.status.value === 'open' || event.status.value === 'early_bird';
+        !isOrganizer &&
+        (event.status.value === 'open' || event.status.value === 'early_bird');
     const firstAvailableCategory = event.categories.find(
         (category) =>
             category.remainingQuota > 0 &&
@@ -139,6 +141,7 @@ export default function EventShow({ event }: Props) {
                                     category={category}
                                     eventSlug={event.slug}
                                     canRegister={canRegister}
+                                    isOrganizer={isOrganizer}
                                 />
                             ))}
                         </div>
@@ -324,7 +327,12 @@ export default function EventShow({ event }: Props) {
                                 </div>
                             </div>
 
-                            {canRegister && firstAvailableCategory ? (
+                            {isOrganizer ? (
+                                <Button className="w-full" size="lg" disabled>
+                                    <ShieldCheck />
+                                    Akun penyelenggara tidak dapat mendaftar
+                                </Button>
+                            ) : canRegister && firstAvailableCategory ? (
                                 <Button asChild className="w-full" size="lg">
                                     <Link
                                         href={checkoutCreate.url(event.slug, {
@@ -453,10 +461,12 @@ function CategoryCard({
     category,
     eventSlug,
     canRegister,
+    isOrganizer,
 }: {
     category: EventCategoryDetail;
     eventSlug: string;
     canRegister: boolean;
+    isOrganizer: boolean;
 }) {
     const activePrice =
         category.priceTiers.find((priceTier) => priceTier.isActive)?.price ??
@@ -566,9 +576,11 @@ function CategoryCard({
                             <Ticket />
                             {!hasActivePrice
                                 ? 'Harga belum dibuka'
-                                : canRegister
-                                  ? 'Kuota penuh'
-                                  : 'Pendaftaran tidak tersedia'}
+                                : isOrganizer
+                                  ? 'Penyelenggara tidak dapat mendaftar'
+                                  : canRegister
+                                    ? 'Kuota penuh'
+                                    : 'Pendaftaran tidak tersedia'}
                         </Button>
                     )}
                 </div>

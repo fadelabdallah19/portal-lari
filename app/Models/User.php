@@ -101,6 +101,14 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     }
 
     /**
+     * @return HasMany<StaffRequest, $this>
+     */
+    public function staffRequests(): HasMany
+    {
+        return $this->hasMany(StaffRequest::class, 'requested_by');
+    }
+
+    /**
      * @return HasMany<Handover, $this>
      */
     public function handovers(): HasMany

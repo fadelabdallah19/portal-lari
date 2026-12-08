@@ -1,6 +1,6 @@
 <?php
 
-namespace App\Http\Controllers\Admin;
+namespace App\Http\Controllers\Eo;
 
 use App\Actions\Audit\LogAudit;
 use App\Actions\Orders\CancelOrder;
@@ -10,6 +10,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Order;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -17,6 +18,8 @@ class OrderController extends Controller
 {
     public function index(Request $request): Response
     {
+        Gate::authorize('viewAny', Order::class);
+
         $status = $request->string('status')->trim()->toString();
         $search = $request->string('search')->trim()->toString();
 
@@ -24,12 +27,16 @@ class OrderController extends Controller
             ? $status
             : '';
 
+        $user = $request->user();
+
         $orders = Order::query()
             ->with([
                 'user:id,name,email',
                 'registrations.event:id,name',
                 'payments',
             ])
+            ->whereHas('registrations.event.organizer', fn ($organizerQuery) => $organizerQuery
+                ->where('user_id', $user->id))
             ->when($status !== '', fn ($query) => $query->where('status', $status))
             ->when($search !== '', function ($query) use ($search): void {
                 $query->where(function ($innerQuery) use ($search): void {
@@ -58,7 +65,7 @@ class OrderController extends Controller
                 'createdAt' => $order->created_at?->toIso8601String(),
             ]);
 
-        return Inertia::render('admin/orders', [
+        return Inertia::render('eo/orders', [
             'orders' => $orders,
             'filters' => [
                 'status' => $status,
@@ -68,24 +75,10 @@ class OrderController extends Controller
         ]);
     }
 
-    public function cancel(Order $order, CancelOrder $cancelOrder, LogAudit $logAudit): RedirectResponse
-    {
-        $cancelOrder->handle($order);
-
-        $logAudit->handle(request()->user(), 'order.cancelled', $order, [
-            'status' => OrderStatus::Cancelled->value,
-        ]);
-
-        Inertia::flash('toast', [
-            'type' => 'success',
-            'message' => 'Order berhasil dibatalkan.',
-        ]);
-
-        return back();
-    }
-
     public function refund(Order $order, CancelOrder $cancelOrder, LogAudit $logAudit): RedirectResponse
     {
+        Gate::authorize('refund', $order);
+
         $cancelOrder->handle($order, refund: true);
 
         $logAudit->handle(request()->user(), 'order.refunded', $order, [

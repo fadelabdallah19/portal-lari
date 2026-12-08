@@ -5,9 +5,11 @@ namespace App\Http\Controllers\Eo;
 use App\Actions\Audit\LogAudit;
 use App\Actions\Events\ImportEventResults;
 use App\Enums\EventStatus;
+use App\Enums\OrganizerStatus;
 use App\Enums\PaymentStatus;
 use App\Enums\RacepackStatus;
 use App\Enums\RegistrationStatus;
+use App\Enums\StaffRequestStatus;
 use App\Enums\UserRole;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\ImportEventResultsRequest;
@@ -18,6 +20,7 @@ use App\Http\Requests\StorePriceTierRequest;
 use App\Http\Requests\StorePromoCodeRequest;
 use App\Http\Requests\StoreRpcSlotRequest;
 use App\Http\Requests\StoreStaffAssignmentRequest;
+use App\Http\Requests\StoreStaffRequestRequest;
 use App\Http\Requests\UpdateEventRequest;
 use App\Http\Requests\UpdateJerseyStockRequest;
 use App\Http\Requests\UpdateRacepackStatusRequest;
@@ -38,6 +41,7 @@ use App\Models\RacepackItem;
 use App\Models\Registration;
 use App\Models\RpcSlot;
 use App\Models\StaffAssignment;
+use App\Models\StaffRequest;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -139,6 +143,7 @@ class EventController extends Controller
             'rpcSlots' => fn ($query) => $query->withCount('activeRegistrations')->orderBy('start_at'),
             'promoCodes',
             'staffAssignments.user:id,name,email',
+            'staffRequests' => fn ($query) => $query->latest(),
             'jerseyStocks',
         ]);
 
@@ -267,6 +272,15 @@ class EventController extends Controller
                     'name' => $assignment->user->name,
                     'email' => $assignment->user->email,
                     'desk' => $assignment->desk,
+                ])->values()->all(),
+                'staffRequests' => $event->staffRequests->map(fn (StaffRequest $staffRequest) => [
+                    'id' => $staffRequest->id,
+                    'name' => $staffRequest->name,
+                    'email' => $staffRequest->email,
+                    'desk' => $staffRequest->desk,
+                    'status' => $staffRequest->status->value,
+                    'reviewNote' => $staffRequest->review_note,
+                    'createdAt' => $staffRequest->created_at?->toIso8601String(),
                 ])->values()->all(),
                 'jerseyStocks' => $jerseyStocks->all(),
                 'stats' => [
@@ -494,7 +508,7 @@ class EventController extends Controller
         return back();
     }
 
-    public function storeStaff(StoreStaffAssignmentRequest $request, Event $event): RedirectResponse
+    public function storeStaff(StoreStaffAssignmentRequest $request, Event $event, LogAudit $logAudit): RedirectResponse
     {
         Gate::authorize('update', $event);
 
@@ -513,15 +527,82 @@ class EventController extends Controller
             return back()->withErrors(['user_id' => 'Petugas sudah ditugaskan pada event ini.']);
         }
 
-        $event->staffAssignments()->create($data);
+        $assignment = $event->staffAssignments()->create($data);
+
+        $logAudit->handle($request->user(), 'staff.assigned', $assignment, [
+            'event_id' => $event->id,
+            'user_id' => $staffUser->id,
+            'desk' => $assignment->desk,
+        ]);
 
         return back();
     }
 
-    public function destroyStaff(Event $event, StaffAssignment $staffAssignment): RedirectResponse
+    public function requestStaff(StoreStaffRequestRequest $request, Event $event, LogAudit $logAudit): RedirectResponse
+    {
+        Gate::authorize('update', $event);
+
+        $data = $request->validated();
+        $email = Str::lower($data['email']);
+        $user = User::query()->where('email', $email)->first();
+
+        if ($user !== null) {
+            if ($user->role === UserRole::Staff) {
+                return back()->withErrors(['email' => 'Email ini sudah terdaftar sebagai Petugas RPC.']);
+            }
+
+            if ($user->role === UserRole::Admin) {
+                return back()->withErrors(['email' => 'Email ini terdaftar sebagai admin platform.']);
+            }
+
+            if ($user->role === UserRole::Organizer && $user->organizer?->status !== OrganizerStatus::Rejected) {
+                return back()->withErrors(['email' => 'Email ini terdaftar sebagai penyelenggara aktif.']);
+            }
+
+            if ($event->staffAssignments()->where('user_id', $user->id)->exists()) {
+                return back()->withErrors(['email' => 'Pengguna ini sudah ditugaskan pada event ini.']);
+            }
+        }
+
+        if ($event->staffRequests()
+            ->where('email', $email)
+            ->where('status', StaffRequestStatus::Pending)
+            ->exists()) {
+            return back()->withErrors(['email' => 'Pengajuan untuk email ini masih menunggu review admin.']);
+        }
+
+        $staffRequest = $event->staffRequests()->create([
+            'requested_by' => $request->user()->id,
+            'user_id' => $user?->id,
+            'name' => $data['name'],
+            'email' => $email,
+            'desk' => $data['desk'],
+            'status' => StaffRequestStatus::Pending,
+        ]);
+
+        $logAudit->handle($request->user(), 'staff_request.created', $staffRequest, [
+            'event_id' => $event->id,
+            'email' => $email,
+        ]);
+
+        Inertia::flash('toast', [
+            'type' => 'success',
+            'message' => 'Pengajuan petugas RPC dikirim ke admin.',
+        ]);
+
+        return back();
+    }
+
+    public function destroyStaff(Request $request, Event $event, StaffAssignment $staffAssignment, LogAudit $logAudit): RedirectResponse
     {
         Gate::authorize('update', $event);
         abort_unless($staffAssignment->event_id === $event->id, 404);
+
+        $logAudit->handle($request->user(), 'staff.removed', $staffAssignment, [
+            'event_id' => $event->id,
+            'user_id' => $staffAssignment->user_id,
+            'desk' => $staffAssignment->desk,
+        ]);
 
         $staffAssignment->delete();
 

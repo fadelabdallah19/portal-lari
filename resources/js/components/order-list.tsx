@@ -1,5 +1,5 @@
-import { Head, Link, router } from '@inertiajs/react';
-import { ReceiptText, RotateCcw, Search, XCircle } from 'lucide-react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
+import { ReceiptText, RotateCcw, Search } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -16,20 +16,19 @@ import {
     formatEventPrice,
     paginationLabel,
 } from '@/lib/events';
-import {
-    cancel as cancelOrder,
-    index as ordersIndex,
-    refund as refundOrder,
-} from '@/routes/admin/orders';
-import type { AdminOrder, Paginated } from '@/types';
+import type { OrderSummary, Paginated } from '@/types';
 
 type Props = {
-    orders: Paginated<AdminOrder>;
+    orders: Paginated<OrderSummary>;
     filters: {
         status: string;
         search: string;
     };
     statuses: string[];
+    indexUrl: string;
+    title: string;
+    description: string;
+    refundUrl: (id: number) => string;
 };
 
 const statusLabels: Record<string, string> = {
@@ -39,7 +38,17 @@ const statusLabels: Record<string, string> = {
     cancelled: 'Dibatalkan',
 };
 
-export default function AdminOrders({ orders, filters, statuses }: Props) {
+export function OrderList({
+    orders,
+    filters,
+    statuses,
+    indexUrl,
+    title,
+    description,
+    refundUrl,
+}: Props) {
+    const { errors } = usePage<{ errors: Record<string, string> }>().props;
+
     function search(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
 
@@ -48,7 +57,7 @@ export default function AdminOrders({ orders, filters, statuses }: Props) {
         const searchValue = typeof search === 'string' ? search : '';
 
         router.get(
-            ordersIndex.url(),
+            indexUrl,
             {
                 ...(searchValue === '' ? {} : { search: searchValue }),
                 ...(filters.status === '' ? {} : { status: filters.status }),
@@ -59,7 +68,7 @@ export default function AdminOrders({ orders, filters, statuses }: Props) {
 
     function filterStatus(status: string) {
         router.get(
-            ordersIndex.url(),
+            indexUrl,
             {
                 ...(filters.search === '' ? {} : { search: filters.search }),
                 ...(status === '' ? {} : { status }),
@@ -68,19 +77,7 @@ export default function AdminOrders({ orders, filters, statuses }: Props) {
         );
     }
 
-    function cancel(order: AdminOrder) {
-        if (
-            !window.confirm(
-                `Batalkan order ${order.code}? Kuota dan kode promo akan dilepas.`,
-            )
-        ) {
-            return;
-        }
-
-        router.post(cancelOrder.url(order.id), {}, { preserveScroll: true });
-    }
-
-    function refund(order: AdminOrder) {
+    function refund(order: OrderSummary) {
         if (
             !window.confirm(
                 `Tandai order ${order.code} sebagai refund manual? Status pembayaran dan pendaftaran akan dibatalkan.`,
@@ -89,27 +86,26 @@ export default function AdminOrders({ orders, filters, statuses }: Props) {
             return;
         }
 
-        router.post(refundOrder.url(order.id), {}, { preserveScroll: true });
+        router.post(refundUrl(order.id), {}, { preserveScroll: true });
     }
 
     return (
         <>
-            <Head title="Pesanan" />
+            <Head title={title} />
 
             <div className="mx-auto w-full max-w-6xl space-y-6 p-4 sm:p-6">
                 <div>
-                    <h1 className="text-2xl font-bold tracking-tight">
-                        Pesanan
+                    <h1 className="text-3xl font-extrabold tracking-tight">
+                        {title}
                     </h1>
                     <p className="mt-1 text-sm text-muted-foreground">
-                        Pantau pembayaran, batalkan order pending, atau catat
-                        refund manual.
+                        {description}
                     </p>
                 </div>
 
                 <form onSubmit={search} className="flex flex-wrap gap-2">
                     <div className="relative min-w-56 flex-1">
-                        <Search className="absolute top-2.5 left-3 size-4 text-muted-foreground" />
+                        <Search className="absolute top-3 left-3 size-4 text-muted-foreground" />
                         <Input
                             name="search"
                             defaultValue={filters.search}
@@ -134,6 +130,12 @@ export default function AdminOrders({ orders, filters, statuses }: Props) {
                         Cari
                     </Button>
                 </form>
+
+                {errors.order && (
+                    <p className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+                        {errors.order}
+                    </p>
+                )}
 
                 {orders.data.length === 0 ? (
                     <Card>
@@ -197,25 +199,17 @@ export default function AdminOrders({ orders, filters, statuses }: Props) {
                                         )}
                                     </div>
 
-                                    {order.status === 'pending' && (
-                                        <Button
-                                            size="sm"
-                                            variant="outline"
-                                            onClick={() => cancel(order)}
-                                        >
-                                            <XCircle />
-                                            Batalkan order
-                                        </Button>
-                                    )}
                                     {order.status === 'paid' && (
-                                        <Button
-                                            size="sm"
-                                            variant="outline"
-                                            onClick={() => refund(order)}
-                                        >
-                                            <RotateCcw />
-                                            Tandai refund manual
-                                        </Button>
+                                        <div className="flex flex-wrap gap-2">
+                                            <Button
+                                                size="sm"
+                                                variant="outline"
+                                                onClick={() => refund(order)}
+                                            >
+                                                <RotateCcw />
+                                                Tandai refund manual
+                                            </Button>
+                                        </div>
                                     )}
                                 </CardContent>
                             </Card>
@@ -233,7 +227,7 @@ function Pagination({
     links,
     total,
 }: {
-    links: Paginated<AdminOrder>['links'];
+    links: Paginated<OrderSummary>['links'];
     total: number;
 }) {
     if (links.length <= 3) {

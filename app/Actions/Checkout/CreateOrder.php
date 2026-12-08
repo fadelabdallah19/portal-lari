@@ -8,6 +8,7 @@ use App\Enums\OrderStatus;
 use App\Enums\OrganizerStatus;
 use App\Enums\PromoType;
 use App\Enums\RegistrationStatus;
+use App\Enums\UserRole;
 use App\Models\Category;
 use App\Models\Event;
 use App\Models\JerseyStock;
@@ -52,6 +53,12 @@ class CreateOrder
         if ($event->status !== EventStatus::Published || $event->organizer->status !== OrganizerStatus::Verified) {
             throw ValidationException::withMessages([
                 'event' => 'Event ini belum dibuka untuk pendaftaran.',
+            ]);
+        }
+
+        if ($user->role === UserRole::Organizer) {
+            throw ValidationException::withMessages([
+                'event' => 'Akun penyelenggara tidak dapat mendaftar ke event.',
             ]);
         }
 

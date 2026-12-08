@@ -1,12 +1,5 @@
 import { Head, Link } from '@inertiajs/react';
-import {
-    CalendarDays,
-    ClipboardCheck,
-    Store,
-    Ticket,
-    Users,
-    Wallet,
-} from 'lucide-react';
+import { CalendarDays, ClipboardCheck, Store, Ticket } from 'lucide-react';
 import { PageHeader } from '@/components/page-header';
 import { StatCard } from '@/components/stat-card';
 import { Badge } from '@/components/ui/badge';
@@ -18,7 +11,7 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
-import { formatEventDate, formatEventPrice } from '@/lib/events';
+import { formatEventDate } from '@/lib/events';
 import { index as organizersIndex } from '@/routes/admin/organizers';
 import { index as eventsIndex } from '@/routes/admin/events';
 import { index as masterDataIndex } from '@/routes/admin/master-data';
@@ -65,7 +58,7 @@ export default function AdminDashboard({
                     }
                 />
 
-                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                <div className="grid gap-4 sm:grid-cols-2">
                     <StatCard
                         icon={<Store />}
                         label="Penyelenggara"
@@ -79,19 +72,6 @@ export default function AdminDashboard({
                         value={stats.activeEvents}
                         hint={`${stats.events} total · ${stats.pendingEvents} menunggu review`}
                         tone="teal"
-                    />
-                    <StatCard
-                        icon={<Users />}
-                        label="Peserta lunas"
-                        value={stats.paidRegistrations}
-                        hint={`${stats.paidOrders} order dibayar`}
-                        tone="amber"
-                    />
-                    <StatCard
-                        icon={<Wallet />}
-                        label="Pendapatan"
-                        value={formatEventPrice(stats.revenue)}
-                        tone="violet"
                     />
                 </div>
 

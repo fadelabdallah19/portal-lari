@@ -64,6 +64,7 @@ export type RpcSlot = {
 
 export type EventDetail = Omit<EventCard, 'categories'> & {
     description: string;
+    isOrganizer: boolean;
     gpxPath: string | null;
     daySchedule: string | null;
     routeFileAvailable: boolean;
