@@ -12,7 +12,11 @@ import {
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatEventDate, paginationLabel } from '@/lib/events';
+import {
+    formatEventDate,
+    localDateTimeToUtcIso,
+    paginationLabel,
+} from '@/lib/events';
 import { show as eventShow } from '@/routes/eo/events';
 import { store as storeEvent } from '@/routes/eo/events';
 import { apply as organizerApply } from '@/routes/organizer';
@@ -56,6 +60,10 @@ export default function EoEventsIndex({
 
     function submit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault();
+        form.transform((data) => ({
+            ...data,
+            start_at: localDateTimeToUtcIso(data.start_at),
+        }));
         form.post(storeEvent.url(), {
             preserveScroll: true,
             onSuccess: () => form.reset(),
@@ -242,7 +250,7 @@ export default function EoEventsIndex({
                                     </div>
                                     <div className="grid gap-2">
                                         <Label htmlFor="start_at">
-                                            Tanggal event
+                                            Tanggal &amp; jam event
                                         </Label>
                                         <Input
                                             id="start_at"

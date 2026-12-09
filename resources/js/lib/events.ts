@@ -45,6 +45,19 @@ export function formatEventDate(value: string): string {
     return dateFormatter.format(new Date(normalized));
 }
 
+/**
+ * Convert a `datetime-local` value (browser local time) to an ISO instant.
+ */
+export function localDateTimeToUtcIso(value: string): string {
+    if (!value) {
+        return value;
+    }
+
+    const date = new Date(value);
+
+    return Number.isNaN(date.getTime()) ? value : date.toISOString();
+}
+
 export function formatEventDateTime(value: string): string {
     return dateTimeFormatter.format(new Date(value));
 }

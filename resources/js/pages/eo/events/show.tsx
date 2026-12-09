@@ -22,7 +22,11 @@ import {
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { formatEventDate, formatEventPrice } from '@/lib/events';
+import {
+    formatEventDate,
+    formatEventPrice,
+    localDateTimeToUtcIso,
+} from '@/lib/events';
 import {
     destroy as destroyCategory,
     store as storeCategory,
@@ -462,6 +466,10 @@ function EventSettings({
 
     function submit(formEvent: FormEvent<HTMLFormElement>) {
         formEvent.preventDefault();
+        form.transform((data) => ({
+            ...data,
+            start_at: localDateTimeToUtcIso(data.start_at),
+        }));
         form.patch(updateEvent.url(event.id), {
             preserveScroll: true,
             forceFormData: true,
@@ -506,7 +514,7 @@ function EventSettings({
                         </select>
                     </div>
                     <div className="grid gap-2">
-                        <Label>Tanggal event</Label>
+                        <Label>Tanggal &amp; jam event</Label>
                         <Input
                             type="datetime-local"
                             value={form.data.start_at}
@@ -1383,6 +1391,11 @@ function RpcSection({ event }: { event: EoEventDetail }) {
 
     function submit(formEvent: FormEvent<HTMLFormElement>) {
         formEvent.preventDefault();
+        form.transform((data) => ({
+            ...data,
+            start_at: localDateTimeToUtcIso(data.start_at),
+            end_at: localDateTimeToUtcIso(data.end_at),
+        }));
         form.post(storeRpcSlot.url(event.id), {
             preserveScroll: true,
             onSuccess: () => form.reset(),
