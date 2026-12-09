@@ -366,6 +366,8 @@ export type EoEventDetail = {
     daySchedule: string | null;
     documents: { gpx: boolean; permit: boolean; medical_plan: boolean };
     publishedAt: string | null;
+    cancelledAt: string | null;
+    cancellationReason: string | null;
     reviewNote: string | null;
     categories: EoCategory[];
     rpcSlots: EoRpcSlot[];
@@ -449,6 +451,8 @@ export type AdminEvent = {
     startAt: string;
     status: string;
     publishedAt: string | null;
+    cancelledAt: string | null;
+    cancellationReason: string | null;
     documents: {
         gpx: string | null;
         permit: string | null;

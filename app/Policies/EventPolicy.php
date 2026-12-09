@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\EventStatus;
 use App\Enums\OrganizerStatus;
 use App\Enums\UserRole;
 use App\Models\Event;
@@ -37,6 +38,7 @@ class EventPolicy
         }
 
         return $user->role === UserRole::Organizer
+            && $event->status !== EventStatus::Cancelled
             && $event->organizer->user_id === $user->id;
     }
 
@@ -49,6 +51,7 @@ class EventPolicy
     public function submit(User $user, Event $event): bool
     {
         return $user->role === UserRole::Organizer
+            && $event->status !== EventStatus::Cancelled
             && $event->organizer->user_id === $user->id;
     }
 }

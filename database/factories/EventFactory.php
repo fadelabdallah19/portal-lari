@@ -72,4 +72,16 @@ class EventFactory extends Factory
             'published_at' => null,
         ]);
     }
+
+    /**
+     * Indicate that the event has been cancelled.
+     */
+    public function cancelled(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'status' => EventStatus::Cancelled,
+            'cancelled_at' => now(),
+            'cancellation_reason' => fake()->sentence(),
+        ]);
+    }
 }

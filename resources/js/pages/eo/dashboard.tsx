@@ -47,6 +47,7 @@ const statusLabels: Record<string, string> = {
     published: 'Tayang',
     closed: 'Ditutup',
     finished: 'Selesai',
+    cancelled: 'Dibatalkan',
 };
 
 export default function EoDashboard({

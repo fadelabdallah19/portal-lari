@@ -221,6 +221,8 @@ class EventController extends Controller
                     'medical_plan' => isset($event->documents['medical_plan']),
                 ],
                 'publishedAt' => $event->published_at?->toIso8601String(),
+                'cancelledAt' => $event->cancelled_at?->toIso8601String(),
+                'cancellationReason' => $event->cancellation_reason,
                 'reviewNote' => $event->review_note,
                 'categories' => $event->categories->map(function (Category $category) use ($today): array {
                     $activePrice = $category->priceTiers

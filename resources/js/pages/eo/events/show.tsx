@@ -88,6 +88,7 @@ const statusLabels: Record<string, string> = {
     published: 'Tayang',
     closed: 'Ditutup',
     finished: 'Selesai',
+    cancelled: 'Dibatalkan',
 };
 
 export default function EoEventShow({
@@ -167,9 +168,25 @@ export default function EoEventShow({
                     </div>
                 </div>
 
+                {event.status === 'cancelled' && (
+                    <div className="rounded-lg border border-destructive/40 bg-destructive/5 p-4 text-sm text-destructive dark:border-destructive/50 dark:bg-destructive/10">
+                        <p className="font-medium">
+                            Event dibatalkan oleh admin
+                        </p>
+                        <p className="mt-1">
+                            {event.cancellationReason ??
+                                'Tidak ada alasan pembatalan yang dicatat.'}
+                        </p>
+                    </div>
+                )}
+
                 {event.reviewNote && (
                     <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
-                        <p className="font-medium">Catatan review admin</p>
+                        <p className="font-medium">
+                            {event.status === 'cancelled'
+                                ? 'Catatan admin sebelumnya'
+                                : 'Catatan review admin'}
+                        </p>
                         <p className="mt-1">{event.reviewNote}</p>
                     </div>
                 )}
@@ -623,12 +640,18 @@ function EventSettings({
                         <FieldError message={form.errors.day_schedule} />
                     </div>
                     <div className="flex flex-wrap gap-2 sm:col-span-2">
-                        <Button type="submit" disabled={form.processing}>
+                        <Button
+                            type="submit"
+                            disabled={
+                                form.processing || event.status === 'cancelled'
+                            }
+                        >
                             <Save />
                             Simpan perubahan
                         </Button>
                         {event.status !== 'submitted' &&
-                            event.status !== 'published' && (
+                            event.status !== 'published' &&
+                            event.status !== 'cancelled' && (
                                 <Button
                                     type="button"
                                     variant="outline"

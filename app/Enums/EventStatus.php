@@ -10,6 +10,7 @@ enum EventStatus: string
     case Published = 'published';
     case Closed = 'closed';
     case Finished = 'finished';
+    case Cancelled = 'cancelled';
 
     public function label(): string
     {
@@ -20,6 +21,7 @@ enum EventStatus: string
             self::Published => 'Tayang',
             self::Closed => 'Ditutup',
             self::Finished => 'Selesai',
+            self::Cancelled => 'Dibatalkan',
         };
     }
 }

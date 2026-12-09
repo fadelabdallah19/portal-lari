@@ -116,6 +116,7 @@ Route::middleware(['auth', 'verified', 'role:admin'])
         Route::get('events', [AdminEventController::class, 'index'])->name('events.index');
         Route::get('events/{event}/documents/{document}', [EventDocumentController::class, 'show'])->name('events.documents.show');
         Route::patch('events/{event}', [AdminEventController::class, 'update'])->name('events.update');
+        Route::patch('events/{event}/cancel', [AdminEventController::class, 'cancel'])->name('events.cancel');
         Route::get('master-data', [MasterDataController::class, 'index'])->name('master-data.index');
         Route::post('master-data/cities', [MasterDataController::class, 'storeCity'])->name('master-data.cities.store');
         Route::patch('master-data/cities/{city}', [MasterDataController::class, 'updateCity'])->name('master-data.cities.update');

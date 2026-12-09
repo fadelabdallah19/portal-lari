@@ -1,6 +1,9 @@
-import { Head, Link, router } from '@inertiajs/react';
-import { Filter } from 'lucide-react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Ban, Filter } from 'lucide-react';
+import { useState } from 'react';
+import type { FormEvent } from 'react';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
     Card,
     CardContent,
@@ -8,8 +11,19 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
+import {
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+    DialogTrigger,
+} from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
 import { formatEventDate, paginationLabel } from '@/lib/events';
-import { index, update } from '@/routes/admin/events';
+import { cancel, index, update } from '@/routes/admin/events';
 import type { AdminEvent, Paginated } from '@/types';
 
 type Props = {
@@ -27,9 +41,12 @@ const statusLabels: Record<string, string> = {
     published: 'Tayang',
     closed: 'Ditutup',
     finished: 'Selesai',
+    cancelled: 'Dibatalkan',
 };
 
 export default function AdminEvents({ events, filters, statuses }: Props) {
+    const reviewStatuses = statuses.filter((status) => status !== 'cancelled');
+
     function changeStatus(event: AdminEvent, status: string) {
         const reviewNote =
             status === 'revision'
@@ -116,7 +133,13 @@ export default function AdminEvents({ events, filters, statuses }: Props) {
                                                 {formatEventDate(event.startAt)}
                                             </CardDescription>
                                         </div>
-                                        <Badge variant="outline">
+                                        <Badge
+                                            variant={
+                                                event.status === 'cancelled'
+                                                    ? 'destructive'
+                                                    : 'outline'
+                                            }
+                                        >
                                             {statusLabels[event.status] ??
                                                 event.status}
                                         </Badge>
@@ -155,32 +178,61 @@ export default function AdminEvents({ events, filters, statuses }: Props) {
                                             ),
                                         )}
                                     </div>
+
+                                    {event.status === 'cancelled' &&
+                                        event.cancellationReason && (
+                                            <div className="mb-4 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm dark:border-destructive/40 dark:bg-destructive/10">
+                                                <p className="font-medium">
+                                                    Alasan pembatalan
+                                                </p>
+                                                <p className="mt-1 text-muted-foreground">
+                                                    {event.cancellationReason}
+                                                </p>
+                                            </div>
+                                        )}
+
                                     <div className="flex flex-wrap items-center gap-2">
-                                        <select
-                                            value={event.status}
-                                            onChange={(e) =>
-                                                changeStatus(
-                                                    event,
-                                                    e.target.value,
-                                                )
-                                            }
-                                            className="select-input w-auto"
-                                        >
-                                            {statuses.map((status) => (
-                                                <option
-                                                    key={status}
-                                                    value={status}
+                                        {event.status === 'cancelled' ? (
+                                            <span className="text-xs text-muted-foreground">
+                                                {event.cancelledAt
+                                                    ? `Dibatalkan ${formatEventDate(event.cancelledAt)}`
+                                                    : 'Event dibatalkan'}
+                                            </span>
+                                        ) : (
+                                            <>
+                                                <select
+                                                    value={event.status}
+                                                    onChange={(e) =>
+                                                        changeStatus(
+                                                            event,
+                                                            e.target.value,
+                                                        )
+                                                    }
+                                                    className="select-input w-auto"
                                                 >
-                                                    {statusLabels[status] ??
-                                                        status}
-                                                </option>
-                                            ))}
-                                        </select>
-                                        <span className="text-xs text-muted-foreground">
-                                            {event.publishedAt
-                                                ? `Dipublikasikan ${formatEventDate(event.publishedAt)}`
-                                                : 'Belum dipublikasikan'}
-                                        </span>
+                                                    {reviewStatuses.map(
+                                                        (status) => (
+                                                            <option
+                                                                key={status}
+                                                                value={status}
+                                                            >
+                                                                {statusLabels[
+                                                                    status
+                                                                ] ?? status}
+                                                            </option>
+                                                        ),
+                                                    )}
+                                                </select>
+                                                <span className="text-xs text-muted-foreground">
+                                                    {event.publishedAt
+                                                        ? `Dipublikasikan ${formatEventDate(event.publishedAt)}`
+                                                        : 'Belum dipublikasikan'}
+                                                </span>
+                                                <CancelEventDialog
+                                                    event={event}
+                                                />
+                                            </>
+                                        )}
                                     </div>
                                 </CardContent>
                             </Card>
@@ -191,6 +243,85 @@ export default function AdminEvents({ events, filters, statuses }: Props) {
                 <Pagination links={events.links} total={events.total} />
             </div>
         </>
+    );
+}
+
+function CancelEventDialog({ event }: { event: AdminEvent }) {
+    const [open, setOpen] = useState(false);
+    const form = useForm({ reason: '' });
+
+    function submit(submitEvent: FormEvent<HTMLFormElement>) {
+        submitEvent.preventDefault();
+
+        form.patch(cancel.url(event.id), {
+            preserveScroll: true,
+            onSuccess: () => {
+                setOpen(false);
+                form.reset();
+            },
+        });
+    }
+
+    return (
+        <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger asChild>
+                <Button variant="destructive" size="sm">
+                    <Ban />
+                    Batalkan event
+                </Button>
+            </DialogTrigger>
+            <DialogContent>
+                <form onSubmit={submit} className="space-y-4">
+                    <DialogHeader>
+                        <DialogTitle>Batalkan {event.name}?</DialogTitle>
+                        <DialogDescription>
+                            Event akan disembunyikan dari publik dan pendaftaran
+                            ditutup. Order yang masih menunggu pembayaran akan
+                            dibatalkan. Order yang sudah dibayar harus direfund
+                            manual oleh EO.
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <div className="grid gap-2">
+                        <Label htmlFor={`cancel-reason-${event.id}`}>
+                            Alasan pembatalan
+                        </Label>
+                        <textarea
+                            id={`cancel-reason-${event.id}`}
+                            value={form.data.reason}
+                            onChange={(e) =>
+                                form.setData('reason', e.target.value)
+                            }
+                            rows={4}
+                            required
+                            maxLength={2000}
+                            className="w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm"
+                            placeholder="Contoh: Izin keramaian dicabut oleh pihak berwenang."
+                        />
+                        {form.errors.reason && (
+                            <p className="text-sm text-destructive">
+                                {form.errors.reason}
+                            </p>
+                        )}
+                    </div>
+
+                    <DialogFooter>
+                        <DialogClose asChild>
+                            <Button type="button" variant="outline">
+                                Tutup
+                            </Button>
+                        </DialogClose>
+                        <Button
+                            type="submit"
+                            variant="destructive"
+                            disabled={form.processing}
+                        >
+                            Ya, batalkan event
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
     );
 }
 
