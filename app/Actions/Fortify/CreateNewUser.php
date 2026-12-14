@@ -39,7 +39,13 @@ class CreateNewUser implements CreatesNewUsers
                 'password' => $input['password'],
             ]);
 
-            $user->forceFill(['role' => UserRole::Runner])->save();
+            $attributes = ['role' => UserRole::Runner];
+
+            if (config('fortify.auto_verify_registration')) {
+                $attributes['email_verified_at'] = now();
+            }
+
+            $user->forceFill($attributes)->save();
 
             $this->createTeam->handle($user, $user->name."'s Team", isPersonal: true);
 

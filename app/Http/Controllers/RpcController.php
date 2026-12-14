@@ -215,7 +215,7 @@ class RpcController extends Controller
             });
         } catch (QueryException $exception) {
             if ($proofPath !== null) {
-                Storage::disk('local')->delete($proofPath);
+                Storage::disk()->delete($proofPath);
             }
 
             $handover = Handover::query()

@@ -29,7 +29,7 @@ class PurgeProofFiles extends Command
                         continue;
                     }
 
-                    Storage::disk('local')->delete($handover->proof_path);
+                    Storage::disk()->delete($handover->proof_path);
                     $handover->update(['proof_path' => null]);
                     $count++;
                 }

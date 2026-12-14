@@ -20,7 +20,7 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class EventController extends Controller
 {
@@ -235,7 +235,7 @@ class EventController extends Controller
         ]);
     }
 
-    public function routeFile(Event $event): BinaryFileResponse
+    public function routeFile(Event $event): StreamedResponse
     {
         $event->loadMissing('organizer');
         abort_unless($event->status === EventStatus::Published && $event->organizer->status === OrganizerStatus::Verified, 404);
@@ -243,10 +243,10 @@ class EventController extends Controller
         $path = $this->gpxPath($event);
         abort_if($path === null, 404);
 
-        $disk = Storage::disk('local');
+        $disk = Storage::disk();
         abort_unless($disk->exists($path), 404);
 
-        return response()->download($disk->path($path), $event->slug.'.gpx');
+        return $disk->download($path, $event->slug.'.gpx');
     }
 
     private function gpxPath(Event $event): ?string
@@ -264,7 +264,7 @@ class EventController extends Controller
             return [];
         }
 
-        $disk = Storage::disk('local');
+        $disk = Storage::disk();
         if (! $disk->exists($path)) {
             return [];
         }

@@ -59,6 +59,26 @@ it('creates a pending organizer profile and promotes the runner', function () {
     ]);
 });
 
+it('stores organizer documents on the configured default filesystem disk', function () {
+    Storage::fake('s3');
+    config(['filesystems.default' => 's3']);
+
+    $runner = User::factory()->create();
+
+    $this->actingAs($runner)
+        ->post(route('organizer.apply.store'), [
+            'name' => 'Komunitas Lari Cloud',
+            ...organizerApplicationDocuments(),
+        ])
+        ->assertRedirect(route('eo.events.index'));
+
+    $organizer = Organizer::query()->where('user_id', $runner->id)->firstOrFail();
+
+    foreach (array_slice($organizer->documents, 0, 3) as $document) {
+        Storage::disk('s3')->assertExists($document['path']);
+    }
+});
+
 it('lets an organizer with revision status update and resubmit the application', function () {
     Storage::fake('local');
     $user = User::factory()->create();
@@ -118,6 +138,7 @@ it('lets an organizer with revision status update and resubmit the application',
 });
 
 it('rejects non-http document links', function () {
+    Storage::fake('local');
     $runner = User::factory()->create();
 
     $this->actingAs($runner)
@@ -163,6 +184,7 @@ it('forbids admins and staff from applying as organizers', function () {
 });
 
 it('lets an approved organizer create an event after applying', function () {
+    Storage::fake('local');
     $runner = User::factory()->create();
 
     $this->actingAs($runner)

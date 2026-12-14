@@ -108,7 +108,7 @@ class OrganizerApplicationController extends Controller
                 : null;
 
             if (is_string($oldPath)) {
-                Storage::disk('local')->delete($oldPath);
+                Storage::disk()->delete($oldPath);
             }
 
             $documents[$documentIndex] = $newDocument;

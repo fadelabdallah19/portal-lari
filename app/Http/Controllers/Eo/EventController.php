@@ -54,7 +54,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
 use Inertia\Response as InertiaResponse;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class EventController extends Controller
 {
@@ -784,16 +784,16 @@ class EventController extends Controller
         return back();
     }
 
-    public function handoverProof(Event $event, Handover $handover): BinaryFileResponse
+    public function handoverProof(Event $event, Handover $handover): StreamedResponse
     {
         Gate::authorize('view', $event);
         abort_unless($handover->registration()->where('event_id', $event->id)->exists(), 404);
         abort_if($handover->proof_path === null, 404);
 
-        $disk = Storage::disk('local');
+        $disk = Storage::disk();
         abort_unless($disk->exists($handover->proof_path), 404);
 
-        return response()->download($disk->path($handover->proof_path));
+        return $disk->download($handover->proof_path);
     }
 
     public function sendReminders(Event $event): RedirectResponse

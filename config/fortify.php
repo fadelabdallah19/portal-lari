@@ -151,6 +151,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Registration Verification
+    |--------------------------------------------------------------------------
+    |
+    | When enabled, users created through public registration are marked as
+    | verified immediately. This is useful for demo or offline environments
+    | where verification emails cannot be delivered.
+    |
+    */
+
+    'auto_verify_registration' => env('FORTIFY_AUTO_VERIFY_REGISTRATION', false),
+
+    /*
+    |--------------------------------------------------------------------------
     | Features
     |--------------------------------------------------------------------------
     |

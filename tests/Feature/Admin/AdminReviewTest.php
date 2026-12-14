@@ -9,6 +9,7 @@ use App\Models\Event;
 use App\Models\Organizer;
 use App\Models\User;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 
 function makeAdmin(): User
@@ -114,6 +115,24 @@ it('lists organizers for review', function () {
                 'label' => 'https://example.test/proposal.pdf',
                 'url' => 'https://example.test/proposal.pdf',
             ]]));
+});
+
+it('downloads organizer documents from the configured filesystem disk', function () {
+    Storage::fake('s3');
+    config(['filesystems.default' => 's3']);
+    Storage::disk('s3')->put('organizer-documents/npwp.pdf', 'document-content');
+
+    $admin = makeAdmin();
+    $organizer = Organizer::factory()->pending()->create([
+        'documents' => [
+            ['label' => 'NPWP', 'path' => 'organizer-documents/npwp.pdf'],
+        ],
+    ]);
+
+    $this->actingAs($admin)
+        ->get(route('admin.organizers.documents.show', [$organizer, 0]))
+        ->assertOk()
+        ->assertDownload('NPWP.pdf');
 });
 
 it('forbids non-admin users from the admin panel', function () {
