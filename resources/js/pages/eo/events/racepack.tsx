@@ -13,6 +13,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { formatEventDate, formatEventDateTime } from '@/lib/events';
 import { show as eventShow } from '@/routes/eo/events';
+import { proof as handoverProof } from '@/routes/eo/handovers';
 import { exportMethod as exportParticipants } from '@/routes/eo/participants';
 import { update as updateRacepackStatus } from '@/routes/eo/racepack-status';
 import type { EoRacepackRegistration } from '@/types';
@@ -208,6 +209,31 @@ export default function EoRacepack({ event, registrations, stats }: Props) {
                                                                     registration.handedOverAt,
                                                                 )}
                                                             </p>
+                                                            {registration.proofAvailable &&
+                                                                registration.handoverId !==
+                                                                    null && (
+                                                                    <Button
+                                                                        asChild
+                                                                        variant="outline"
+                                                                        size="sm"
+                                                                        className="mt-2"
+                                                                    >
+                                                                        <a
+                                                                            href={handoverProof.url(
+                                                                                {
+                                                                                    event: event.id,
+                                                                                    handover:
+                                                                                        registration.handoverId,
+                                                                                },
+                                                                            )}
+                                                                            target="_blank"
+                                                                            rel="noreferrer"
+                                                                        >
+                                                                            <Download />
+                                                                            Bukti
+                                                                        </a>
+                                                                    </Button>
+                                                                )}
                                                         </div>
                                                     ) : (
                                                         <div className="flex flex-wrap items-center gap-2">

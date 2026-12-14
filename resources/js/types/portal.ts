@@ -408,6 +408,7 @@ export type EoRacepackRegistration = {
     rpcStartAt: string | null;
     handedOverAt: string | null;
     receiverName: string | null;
+    handoverId: number | null;
     proofAvailable: boolean;
     itemsChecked: string[];
     racepackStatus: 'paid' | 'prepared' | 'ready' | 'collected';

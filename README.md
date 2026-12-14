@@ -69,7 +69,7 @@ Catatan: dashboard admin sengaja tidak menampilkan statistik peserta berbayar at
 - Dashboard petugas RPC.
 - Scan QR tiket peserta.
 - Serah terima race pack.
-- Unggah bukti handover.
+- Unggah bukti handover (wajib untuk perwakilan, opsional untuk peserta sendiri).
 - Sinkronisasi data scan/handover.
 
 ## Tech Stack

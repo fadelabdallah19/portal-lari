@@ -3,12 +3,21 @@ import jsQR from 'jsqr';
 import {
     Camera,
     CheckCircle2,
+    ImagePlus,
     RefreshCw,
     ScanLine,
     ShieldAlert,
     WifiOff,
+    X,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+    useCallback,
+    useEffect,
+    useMemo,
+    useRef,
+    useState,
+    type ChangeEvent,
+} from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -133,6 +142,8 @@ export default function RpcIndex({ events }: Props) {
     const [qrPayload, setQrPayload] = useState('');
     const [lookup, setLookup] = useState('');
     const [proofFile, setProofFile] = useState<File | null>(null);
+    const [proofPreviewUrl, setProofPreviewUrl] = useState<string | null>(null);
+    const [proofInputKey, setProofInputKey] = useState(0);
     const [checkedItems, setCheckedItems] = useState<string[]>([]);
     const [cameraActive, setCameraActive] = useState(false);
     const [result, setResult] = useState<RpcScanResult | null>(null);
@@ -155,6 +166,25 @@ export default function RpcIndex({ events }: Props) {
     const scanWithPayloadRef = useRef<(payload: string) => Promise<void>>(
         async () => {},
     );
+
+    useEffect(() => {
+        if (!proofFile) {
+            setProofPreviewUrl(null);
+
+            return;
+        }
+
+        const previewUrl = URL.createObjectURL(proofFile);
+        setProofPreviewUrl(previewUrl);
+
+        return () => URL.revokeObjectURL(previewUrl);
+    }, [proofFile]);
+
+    const resetProof = useCallback(() => {
+        setProofFile(null);
+        setProofPreviewUrl(null);
+        setProofInputKey((key) => key + 1);
+    }, []);
 
     useEffect(() => {
         if (!cameraActive) {
@@ -316,7 +346,8 @@ export default function RpcIndex({ events }: Props) {
                 setResult(scanResult);
                 setQrPayload(scanResult.qrPayload ?? normalizedPayload);
                 setCheckedItems([]);
-                setProofFile(null);
+                setReceiverName('');
+                resetProof();
             } catch (error) {
                 setResult(null);
                 setMessage(
@@ -328,7 +359,7 @@ export default function RpcIndex({ events }: Props) {
                 setProcessing(false);
             }
         },
-        [desk, resolveEventId],
+        [desk, resetProof, resolveEventId],
     );
     scanWithPayloadRef.current = scanWithPayload;
 
@@ -359,7 +390,8 @@ export default function RpcIndex({ events }: Props) {
             setQrPayload(scanResult.qrPayload ?? normalizedPayload);
             setLookup('');
             setCheckedItems([]);
-            setProofFile(null);
+            setReceiverName('');
+            resetProof();
         } catch (error) {
             setResult(null);
             setMessage(
@@ -370,6 +402,21 @@ export default function RpcIndex({ events }: Props) {
         } finally {
             setProcessing(false);
         }
+    }
+
+    function handleProofChange(event: ChangeEvent<HTMLInputElement>): void {
+        const file = event.target.files?.[0] ?? null;
+
+        if (file !== null && file.size > 2 * 1024 * 1024) {
+            setMessage('Ukuran foto bukti maksimal 2 MB.');
+            event.target.value = '';
+            setProofFile(null);
+
+            return;
+        }
+
+        setMessage(null);
+        setProofFile(file);
     }
 
     async function submitHandover() {
@@ -410,12 +457,13 @@ export default function RpcIndex({ events }: Props) {
             const response = await fetchForm(handoverRoute.url(), formData);
             setResult(response as RpcScanResult);
             setQrPayload('');
-            setProofFile(null);
+            setCheckedItems([]);
+            resetProof();
         } catch (error) {
             if (error instanceof TypeError) {
-                if (receiverType === 'proxy') {
+                if (receiverType === 'proxy' || proofFile !== null) {
                     setMessage(
-                        'Serah terima perwakilan memerlukan koneksi agar bukti foto dapat diunggah.',
+                        'Bukti foto memerlukan koneksi internet. Sambungkan perangkat lalu coba lagi.',
                     );
 
                     return;
@@ -560,9 +608,14 @@ export default function RpcIndex({ events }: Props) {
                                 <textarea
                                     id="qr_payload"
                                     value={qrPayload}
-                                    onChange={(event) =>
-                                        setQrPayload(event.target.value.trim())
-                                    }
+                                    onChange={(event) => {
+                                        const value = event.target.value.trim();
+                                        setQrPayload(value);
+
+                                        if (value !== '') {
+                                            setLookup('');
+                                        }
+                                    }}
                                     rows={3}
                                     className="w-full rounded-md border border-input bg-transparent px-3 py-2 font-mono text-sm"
                                     placeholder="PLR1:..."
@@ -576,9 +629,13 @@ export default function RpcIndex({ events }: Props) {
                                 <Input
                                     id="participant_lookup"
                                     value={lookup}
-                                    onChange={(event) =>
-                                        setLookup(event.target.value)
-                                    }
+                                    onChange={(event) => {
+                                        setLookup(event.target.value);
+
+                                        if (event.target.value.trim() !== '') {
+                                            setQrPayload('');
+                                        }
+                                    }}
                                     placeholder="Contoh: 5-001 atau nama peserta"
                                 />
                             </div>
@@ -608,78 +665,16 @@ export default function RpcIndex({ events }: Props) {
                                 )}
                             </div>
 
-                            <div className="grid gap-4 sm:grid-cols-2">
-                                <div className="grid gap-2">
-                                    <Label htmlFor="desk">Meja</Label>
-                                    <Input
-                                        id="desk"
-                                        value={desk}
-                                        onChange={(event) =>
-                                            setDesk(event.target.value)
-                                        }
-                                    />
-                                </div>
-                                <div className="grid gap-2">
-                                    <Label htmlFor="receiver_type">
-                                        Penerima
-                                    </Label>
-                                    <select
-                                        id="receiver_type"
-                                        value={receiverType}
-                                        onChange={(event) =>
-                                            setReceiverType(
-                                                event.target.value as
-                                                    | 'self'
-                                                    | 'proxy',
-                                            )
-                                        }
-                                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm"
-                                    >
-                                        <option value="self">
-                                            Peserta sendiri
-                                        </option>
-                                        <option value="proxy">
-                                            Perwakilan
-                                        </option>
-                                    </select>
-                                </div>
+                            <div className="grid gap-2">
+                                <Label htmlFor="desk">Meja</Label>
+                                <Input
+                                    id="desk"
+                                    value={desk}
+                                    onChange={(event) =>
+                                        setDesk(event.target.value)
+                                    }
+                                />
                             </div>
-
-                            {receiverType === 'proxy' && (
-                                <div className="grid gap-3">
-                                    <div className="grid gap-2">
-                                        <Label htmlFor="receiver_name">
-                                            Nama perwakilan
-                                        </Label>
-                                        <Input
-                                            id="receiver_name"
-                                            value={receiverName}
-                                            onChange={(event) =>
-                                                setReceiverName(
-                                                    event.target.value,
-                                                )
-                                            }
-                                            placeholder="Sesuai identitas"
-                                        />
-                                    </div>
-                                    <div className="grid gap-2">
-                                        <Label htmlFor="proof">
-                                            Foto surat kuasa/identitas
-                                        </Label>
-                                        <Input
-                                            id="proof"
-                                            type="file"
-                                            accept="image/jpeg,image/png,image/webp"
-                                            onChange={(event) =>
-                                                setProofFile(
-                                                    event.target.files?.[0] ??
-                                                        null,
-                                                )
-                                            }
-                                        />
-                                    </div>
-                                </div>
-                            )}
 
                             <Button
                                 onClick={scan}
@@ -778,6 +773,101 @@ export default function RpcIndex({ events }: Props) {
                                         </div>
                                     ) : (
                                         <div className="space-y-3">
+                                            <div className="space-y-3 rounded-lg border p-3">
+                                                <p className="flex items-center gap-2 text-sm font-medium">
+                                                    <ImagePlus className="size-4" />
+                                                    Data serah terima
+                                                </p>
+                                                <div className="grid gap-2">
+                                                    <Label htmlFor="receiver_type">
+                                                        Penerima
+                                                    </Label>
+                                                    <select
+                                                        id="receiver_type"
+                                                        value={receiverType}
+                                                        onChange={(event) =>
+                                                            setReceiverType(
+                                                                event.target
+                                                                    .value as
+                                                                    | 'self'
+                                                                    | 'proxy',
+                                                            )
+                                                        }
+                                                        className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm"
+                                                    >
+                                                        <option value="self">
+                                                            Peserta sendiri
+                                                        </option>
+                                                        <option value="proxy">
+                                                            Perwakilan
+                                                        </option>
+                                                    </select>
+                                                </div>
+                                                {receiverType === 'proxy' && (
+                                                    <div className="grid gap-2">
+                                                        <Label htmlFor="receiver_name">
+                                                            Nama perwakilan
+                                                        </Label>
+                                                        <Input
+                                                            id="receiver_name"
+                                                            value={receiverName}
+                                                            onChange={(event) =>
+                                                                setReceiverName(
+                                                                    event.target
+                                                                        .value,
+                                                                )
+                                                            }
+                                                            placeholder="Sesuai identitas"
+                                                        />
+                                                    </div>
+                                                )}
+                                                <div className="grid gap-2">
+                                                    <Label htmlFor="proof">
+                                                        Foto bukti pengambilan
+                                                    </Label>
+                                                    <Input
+                                                        key={proofInputKey}
+                                                        id="proof"
+                                                        type="file"
+                                                        accept="image/jpeg,image/png,image/webp"
+                                                        onChange={
+                                                            handleProofChange
+                                                        }
+                                                    />
+                                                    <p className="text-xs text-muted-foreground">
+                                                        {receiverType ===
+                                                        'proxy'
+                                                            ? 'Wajib untuk pengambilan oleh perwakilan.'
+                                                            : 'Opsional, tetapi disarankan sebagai bukti serah terima.'}{' '}
+                                                        JPG, PNG, atau WebP.
+                                                        Maksimal 2 MB.
+                                                    </p>
+                                                    {proofPreviewUrl !==
+                                                        null && (
+                                                        <div className="relative overflow-hidden rounded-lg border">
+                                                            <img
+                                                                src={
+                                                                    proofPreviewUrl
+                                                                }
+                                                                alt="Pratinjau bukti pengambilan"
+                                                                className="max-h-52 w-full object-cover"
+                                                            />
+                                                            <Button
+                                                                type="button"
+                                                                variant="secondary"
+                                                                size="sm"
+                                                                className="absolute top-2 right-2"
+                                                                onClick={
+                                                                    resetProof
+                                                                }
+                                                            >
+                                                                <X />
+                                                                Hapus
+                                                            </Button>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            </div>
                                             {(result.registration?.racepackItems
                                                 ?.length ?? 0) > 0 && (
                                                 <div className="space-y-2 rounded-lg border p-3">

@@ -748,6 +748,7 @@ class EventController extends Controller
                 'rpcStartAt' => $registration->rpcSlot?->start_at?->toIso8601String(),
                 'handedOverAt' => $registration->handover?->handed_at?->toIso8601String(),
                 'receiverName' => $registration->handover?->receiver_name,
+                'handoverId' => $registration->handover?->id,
                 'proofAvailable' => $registration->handover?->proof_path !== null,
                 'itemsChecked' => $registration->handover->items_checked ?? [],
                 'racepackStatus' => $registration->racepack_status->value,

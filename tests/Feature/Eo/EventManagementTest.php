@@ -2,6 +2,7 @@
 
 use App\Enums\EventStatus;
 use App\Enums\RacepackStatus;
+use App\Enums\ReceiverType;
 use App\Enums\RegistrationStatus;
 use App\Enums\UserRole;
 use App\Mail\EventAnnouncementMail;
@@ -10,6 +11,7 @@ use App\Models\Category;
 use App\Models\City;
 use App\Models\Distance;
 use App\Models\Event;
+use App\Models\Handover;
 use App\Models\JerseySize;
 use App\Models\Organizer;
 use App\Models\PriceTier;
@@ -311,6 +313,40 @@ it('shows the race pack dashboard and sends reminders', function () {
         ->assertRedirect();
 
     Mail::assertQueued(EventReminder::class, 1);
+});
+
+it('exposes handover proof download data on the race pack dashboard', function () {
+    Storage::fake('local');
+    ['organizer' => $organizer] = makeVerifiedOrganizer();
+    $event = makeOrganizerEvent($organizer);
+    $category = Category::factory()->for($event)->create();
+    $registration = Registration::factory()->for($event)->for($category)->paid()->create();
+    $staff = User::factory()->create();
+    $staff->forceFill(['role' => UserRole::Staff])->save();
+
+    Storage::disk('local')->put('handover-proofs/proof.jpg', 'proof');
+
+    $handover = Handover::query()->create([
+        'registration_id' => $registration->id,
+        'staff_id' => $staff->id,
+        'desk' => 'Meja 1',
+        'receiver_type' => ReceiverType::Self,
+        'receiver_name' => $registration->participant_name,
+        'proof_path' => 'handover-proofs/proof.jpg',
+        'handed_at' => now(),
+    ]);
+
+    $this->actingAs($organizer)
+        ->get(route('eo.racepack', $event))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('registrations.0.handoverId', $handover->id)
+            ->where('registrations.0.proofAvailable', true));
+
+    $this->actingAs($organizer)
+        ->get(route('eo.handovers.proof', [$event, $handover]))
+        ->assertOk()
+        ->assertDownload('proof.jpg');
 });
 
 it('tracks race pack preparation in order and leaves collection to RPC staff', function () {
