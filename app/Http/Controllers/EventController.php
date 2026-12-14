@@ -143,7 +143,7 @@ class EventController extends Controller
                     ->exists(),
                 'city' => $event->city->name,
                 'organizer' => $event->organizer->name,
-                'isOrganizer' => $request->user()?->role === UserRole::Organizer,
+                'isInternal' => $request->user() !== null && $request->user()->role !== UserRole::Runner,
                 'status' => [
                     'value' => $status->value,
                     'label' => $status->label(),

@@ -1,1 +1,365 @@
-# portal-lari
+# Portal Lari
+
+Portal event lari berbasis **Laravel + Inertia.js + React** untuk mengelola direktori event, pendaftaran peserta, pembayaran sandbox, tiket/QR, race pack, serta hasil lomba.
+
+Aplikasi ini disiapkan untuk kebutuhan demo. Pembayaran masih menggunakan mode sandbox, email ditulis ke log, dan beberapa proses operasional dijalankan manual.
+
+## Daftar Isi
+
+- [Fitur](#fitur)
+- [Tech Stack](#tech-stack)
+- [Kebutuhan](#kebutuhan)
+- [Instalasi](#instalasi)
+- [Akun Demo](#akun-demo)
+- [Konfigurasi Penting](#konfigurasi-penting)
+- [Perintah Pengembangan](#perintah-pengembangan)
+- [Testing](#testing)
+- [Struktur Proyek](#struktur-proyek)
+- [Alur Demo Cepat](#alur-demo-cepat)
+- [Deployment](#deployment)
+- [Batasan Demo](#batasan-demo)
+- [Lisensi](#lisensi)
+
+## Fitur
+
+### Publik
+
+- Direktori event dengan status, kota, kategori, dan harga aktif.
+- Detail event, jadwal, lokasi, dan kategori lomba.
+- Halaman hasil lomba publik dengan peringkat per kategori.
+- Unduh route event dalam format GPX.
+
+### Pelari / Peserta
+
+- Registrasi akun dan login.
+- Checkout event dengan kategori dan price tier aktif.
+- Hanya akun dengan role **runner** yang dapat melakukan checkout.
+- Simulasi pembayaran sandbox.
+- E-ticket PDF dengan QR code, jadwal zona waktu venue, dan status pembayaran.
+- Tambahkan jadwal event ke kalender (`.ics`).
+- Surat kuasa pengambilan race pack.
+- Riwayat tiket dan status pendaftaran.
+
+### EO / Penyelenggara
+
+- Pengajuan profil organizer beserta dokumen pendukung.
+- Dashboard EO dengan ringkasan event dan pendapatan.
+- Kelola event: draft, submit review, publikasi, pembatalan, dan pengaturan acara.
+- Kelola kategori, price tier, promo code, RPC slot, dan penugasan staff.
+- Kelola race pack, stok jersey, dan status pengambilan.
+- Ekspor peserta ke CSV.
+- Kirim pengingat dan pengumuman.
+- Impor hasil lomba per kategori.
+- Refund manual dan unduh bukti serah terima race pack.
+
+### Admin Platform
+
+- Review pengajuan organizer dan dokumennya.
+- Review event, termasuk jadwal dan dokumen event.
+- Pembatalan event oleh admin.
+- Kelola user dan role global.
+- Review permintaan staff RPC dari EO.
+- Kelola master data: kota, jarak, dan ukuran jersey.
+- Audit log aktivitas penting.
+
+Catatan: dashboard admin sengaja tidak menampilkan statistik peserta berbayar atau pendapatan. Data tersebut dikelola di sisi EO.
+
+### Petugas RPC
+
+- Dashboard petugas RPC.
+- Scan QR tiket peserta.
+- Serah terima race pack.
+- Unggah bukti handover.
+- Sinkronisasi data scan/handover.
+
+## Tech Stack
+
+- **Backend:** Laravel 13, PHP 8.3+ (disarankan 8.5)
+- **Frontend:** Inertia.js v3, React 19, TypeScript, Tailwind CSS v4
+- **Build:** Vite+ (`vite-plus`)
+- **Auth:** Laravel Fortify
+- **Routing frontend:** Laravel Wayfinder
+- **Testing:** Pest 5
+- **Analisis statis:** PHPStan + Larastan
+- **Formatter:** Laravel Pint
+- **Database:** SQLite (default), PostgreSQL, atau MySQL
+- **Storage:** disk lokal atau S3-compatible (AWS S3, Cloudflare R2, Supabase Storage)
+- **Queue/Cache/Session:** database
+
+## Kebutuhan
+
+- PHP 8.3 atau lebih baru
+- Composer 2
+- Node.js 20+ dan npm
+- SQLite, PostgreSQL, atau MySQL
+- (Opsional) bucket S3-compatible untuk penyimpanan dokumen
+
+## Instalasi
+
+### 1. Clone dan install dependency
+
+```bash
+git clone <repository-url> portal-lari
+cd portal-lari
+composer install
+cp .env.example .env
+php artisan key:generate
+```
+
+### 2. Siapkan database SQLite (paling cepat)
+
+```bash
+touch database/database.sqlite
+```
+
+Pastikan `.env` berisi:
+
+```dotenv
+DB_CONNECTION=sqlite
+```
+
+### 3. Atau gunakan PostgreSQL/MySQL
+
+Contoh PostgreSQL:
+
+```dotenv
+DB_CONNECTION=pgsql
+DB_HOST=127.0.0.1
+DB_PORT=5432
+DB_DATABASE=portal_lari
+DB_USERNAME=postgres
+DB_PASSWORD=
+```
+
+Contoh MySQL:
+
+```dotenv
+DB_CONNECTION=mysql
+DB_HOST=127.0.0.1
+DB_PORT=3306
+DB_DATABASE=portal_lari
+DB_USERNAME=root
+DB_PASSWORD=
+```
+
+### 4. Migrasi dan seed data demo
+
+```bash
+php artisan migrate --seed
+```
+
+Perintah ini membuat:
+
+- akun admin, EO, dan petugas RPC
+- master data kota, jarak, dan ukuran jersey
+- tiga event demo beserta kategori, harga, race pack, dan RPC slot
+
+### 5. Install frontend dan build
+
+```bash
+npm install
+npm run build
+```
+
+### 6. Jalankan aplikasi
+
+```bash
+composer run dev
+```
+
+Atau jalankan server dan Vite secara terpisah:
+
+```bash
+php artisan serve
+npm run dev
+```
+
+Aplikasi berjalan di `http://localhost:8000`.
+
+### Setup cepat
+
+Alternatif langkah 1–5:
+
+```bash
+touch database/database.sqlite
+composer setup
+php artisan db:seed
+```
+
+`composer setup` menyiapkan dependency, `.env`, key, migrasi, dan build frontend. `php artisan db:seed` menambahkan akun demo dan event contoh.
+
+## Akun Demo
+
+| Role           | Email               | Password   |
+| -------------- | ------------------- | ---------- |
+| Admin          | `admin@portal.test` | `password` |
+| EO / Organizer | `eo@portal.test`    | `password` |
+| Petugas RPC    | `staff@portal.test` | `password` |
+
+Untuk akun pelari, lakukan registrasi baru. Jika `FORTIFY_AUTO_VERIFY_REGISTRATION=true`, akun langsung terverifikasi tanpa email.
+
+## Konfigurasi Penting
+
+### Verifikasi email
+
+```dotenv
+FORTIFY_AUTO_VERIFY_REGISTRATION=true
+```
+
+Gunakan `true` untuk demo lokal agar registrasi tidak membutuhkan email verifikasi. Untuk lingkungan produksi, gunakan `false`.
+
+### Penyimpanan dokumen
+
+Default aplikasi memakai disk lokal:
+
+```dotenv
+FILESYSTEM_DISK=local
+```
+
+Untuk menyimpan dokumen organizer dan bukti handover di object storage:
+
+```dotenv
+FILESYSTEM_DISK=s3
+AWS_ACCESS_KEY_ID=
+AWS_SECRET_ACCESS_KEY=
+AWS_DEFAULT_REGION=ap-southeast-1
+AWS_BUCKET=
+AWS_ENDPOINT=
+AWS_URL=
+AWS_USE_PATH_STYLE_ENDPOINT=true
+```
+
+Contoh endpoint Supabase Storage:
+
+```text
+https://<project-ref>.storage.supabase.co/storage/v1/s3
+```
+
+Gunakan bucket **private**. Akses dokumen tetap melalui route Laravel yang sudah memiliki otorisasi.
+
+### Pembayaran sandbox
+
+```dotenv
+PAYMENT_SANDBOX=true
+PAYMENT_WEBHOOK_SECRET=
+PAYMENT_FEE=0
+```
+
+Pembayaran dapat disimulasikan dari halaman order. Integrasi payment gateway produksi belum termasuk dalam lingkup demo.
+
+### Queue dan email
+
+```dotenv
+QUEUE_CONNECTION=database
+MAIL_MAILER=log
+```
+
+Email tidak benar-benar dikirim; isinya ditulis ke log. Jika ingin mendemokan notifikasi yang masuk queue, jalankan worker:
+
+```bash
+php artisan queue:work
+```
+
+Scheduler tidak dijalankan otomatis pada demo.
+
+### Zona waktu
+
+- Waktu event disimpan dalam **UTC**.
+- UI menampilkan waktu sesuai zona waktu browser.
+- E-ticket PDF menampilkan waktu sesuai zona venue: **WIB**, **WITA**, atau **WIT**.
+
+## Perintah Pengembangan
+
+```bash
+# Menjalankan server, Vite, dan proses dev lain
+composer run dev
+
+# Frontend saja
+npm run dev
+npm run build
+
+# Generate ulang helper route Wayfinder
+php artisan wayfinder:generate
+
+# Menjalankan queue worker
+php artisan queue:work
+
+# Formatter PHP
+vendor/bin/pint --dirty --format agent
+
+# Analisis statis
+vendor/bin/phpstan analyse --memory-limit=512M
+```
+
+## Testing
+
+```bash
+# Seluruh pemeriksaan CI: format, lint, TypeScript, PHPStan, dan test
+composer ci:check
+
+# Test saja
+php artisan test --compact
+
+# Test file tertentu
+php artisan test --compact tests/Feature/Tickets/TicketTest.php
+```
+
+Test suite mencakup alur autentikasi, event, checkout, tiket, RPC, admin, organizer, pembatalan event, dan storage.
+
+## Struktur Proyek
+
+```text
+app/
+  Actions/              Aksi domain (checkout, tiket, event, audit, dll.)
+  Enums/                Enum status dan role
+  Http/Controllers/     Controller web
+  Models/               Model Eloquent
+  Services/             Service pendukung (QR, PDF, dll.)
+  Policies/             Otorisasi
+resources/js/
+  pages/                Halaman Inertia React
+  components/           Komponen UI
+  actions/              Helper controller dari Wayfinder
+  routes/               Helper named route dari Wayfinder
+routes/web.php          Definisi route utama
+database/
+  migrations/           Skema database
+  seeders/              Data master dan demo
+tests/Feature/          Feature test Pest
+```
+
+## Alur Demo Cepat
+
+1. Login sebagai **admin** → review organizer/event, lalu coba batalkan event.
+2. Login sebagai **EO** → kelola event, lihat pendapatan, dan coba refund order.
+3. Registrasi akun **pelari** → checkout event → simulasi pembayaran → unduh e-ticket.
+4. Login sebagai **petugas RPC** → scan QR tiket → serah terima race pack → unggah bukti.
+5. Login sebagai **EO** → unduh bukti handover dan cek status race pack.
+
+## Deployment
+
+Konfigurasi container untuk Vercel tersedia di `Dockerfile.vercel`, `Caddyfile`, dan `vercel.json`.
+
+Sebelum deploy:
+
+- set `APP_ENV=production`, `APP_DEBUG=false`, dan `APP_KEY`
+- arahkan `DB_*` ke database produksi
+- set `FILESYSTEM_DISK=s3` beserta variabel `AWS_*` jika memakai object storage
+- set `PAYMENT_WEBHOOK_SECRET` dengan nilai acak yang kuat
+- jalankan migrasi database
+- jalankan queue worker dan scheduler
+
+Deployment belum diaktifkan untuk demo ini.
+
+## Batasan Demo
+
+- Payment gateway masih sandbox; refund dilakukan manual.
+- Email memakai `log` driver dan queue perlu worker manual.
+- Scheduler tidak dikonfigurasi untuk demo.
+- Pengelolaan order oleh admin tidak termasuk; order dikelola di sisi EO.
+- Dashboard admin tidak menampilkan statistik pendapatan atau peserta berbayar.
+- Konfigurasi HTTPS/proxy untuk deployment produksi belum final.
+
+## Lisensi
+
+MIT.

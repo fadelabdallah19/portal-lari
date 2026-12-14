@@ -41,9 +41,9 @@ type Props = {
 };
 
 export default function EventShow({ event }: Props) {
-    const isOrganizer = event.isOrganizer;
+    const isInternal = event.isInternal;
     const canRegister =
-        !isOrganizer &&
+        !isInternal &&
         (event.status.value === 'open' || event.status.value === 'early_bird');
     const firstAvailableCategory = event.categories.find(
         (category) =>
@@ -141,7 +141,7 @@ export default function EventShow({ event }: Props) {
                                     category={category}
                                     eventSlug={event.slug}
                                     canRegister={canRegister}
-                                    isOrganizer={isOrganizer}
+                                    isInternal={isInternal}
                                 />
                             ))}
                         </div>
@@ -327,10 +327,10 @@ export default function EventShow({ event }: Props) {
                                 </div>
                             </div>
 
-                            {isOrganizer ? (
+                            {isInternal ? (
                                 <Button className="w-full" size="lg" disabled>
                                     <ShieldCheck />
-                                    Akun penyelenggara tidak dapat mendaftar
+                                    Akun internal tidak dapat mendaftar
                                 </Button>
                             ) : canRegister && firstAvailableCategory ? (
                                 <Button asChild className="w-full" size="lg">
@@ -461,12 +461,12 @@ function CategoryCard({
     category,
     eventSlug,
     canRegister,
-    isOrganizer,
+    isInternal,
 }: {
     category: EventCategoryDetail;
     eventSlug: string;
     canRegister: boolean;
-    isOrganizer: boolean;
+    isInternal: boolean;
 }) {
     const activePrice =
         category.priceTiers.find((priceTier) => priceTier.isActive)?.price ??
@@ -576,8 +576,8 @@ function CategoryCard({
                             <Ticket />
                             {!hasActivePrice
                                 ? 'Harga belum dibuka'
-                                : isOrganizer
-                                  ? 'Penyelenggara tidak dapat mendaftar'
+                                : isInternal
+                                  ? 'Akun internal tidak dapat mendaftar'
                                   : canRegister
                                     ? 'Kuota penuh'
                                     : 'Pendaftaran tidak tersedia'}

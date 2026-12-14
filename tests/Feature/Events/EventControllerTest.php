@@ -196,7 +196,7 @@ test('event detail exposes categories price tiers race pack and rpc slots', func
         ->assertInertia(fn (Assert $page) => $page
             ->component('events/show')
             ->where('event.slug', $event->slug)
-            ->where('event.isOrganizer', false)
+            ->where('event.isInternal', false)
             ->where('event.status.value', 'open')
             ->where('event.startingPrice', 250_000)
             ->where('event.totalQuota', 5)
@@ -213,18 +213,22 @@ test('event detail exposes categories price tiers race pack and rpc slots', func
         );
 });
 
-test('event detail marks organizer accounts in the event payload', function () {
+test('event detail marks internal accounts in the event payload', function (UserRole $role) {
     $event = Event::factory()->create();
-    $organizer = User::factory()->create();
-    $organizer->forceFill(['role' => UserRole::Organizer])->save();
+    $user = User::factory()->create();
+    $user->forceFill(['role' => $role])->save();
 
-    $this->actingAs($organizer)
+    $this->actingAs($user)
         ->get(route('events.show', $event->slug))
         ->assertOk()
         ->assertInertia(fn (Assert $page) => $page
-            ->where('event.isOrganizer', true)
+            ->where('event.isInternal', true)
         );
-});
+})->with([
+    UserRole::Organizer,
+    UserRole::Staff,
+    UserRole::Admin,
+]);
 
 test('event detail returns 404 for events that are not publicly visible', function () {
     $draftEvent = Event::factory()->draft()->create();

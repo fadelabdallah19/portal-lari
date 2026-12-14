@@ -26,7 +26,7 @@ class CheckoutController extends Controller
     public function create(Request $request, Event $event, ResolveEventStatus $resolveEventStatus): Response
     {
         $this->ensureVisible($event);
-        $this->ensureNotOrganizer($request);
+        $this->ensureRunner($request);
 
         $event->load([
             'city:id,name',
@@ -131,7 +131,7 @@ class CheckoutController extends Controller
     public function store(CheckoutRequest $request, Event $event, CreateOrder $createOrder): RedirectResponse
     {
         $this->ensureVisible($event);
-        $this->ensureNotOrganizer($request);
+        $this->ensureRunner($request);
 
         $order = $createOrder->handle($request->user(), $event, $request->checkoutData());
 
@@ -149,12 +149,12 @@ class CheckoutController extends Controller
         );
     }
 
-    private function ensureNotOrganizer(Request $request): void
+    private function ensureRunner(Request $request): void
     {
         abort_if(
-            $request->user()?->role === UserRole::Organizer,
+            $request->user()?->role !== UserRole::Runner,
             403,
-            'Akun penyelenggara tidak dapat mendaftar ke event.',
+            'Hanya akun pelari yang dapat mendaftar ke event.',
         );
     }
 }

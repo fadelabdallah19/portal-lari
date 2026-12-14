@@ -76,20 +76,24 @@ it('shows the checkout page for a published event', function () {
             ->where('runner.email', $user->email));
 });
 
-it('forbids users with organizer role from registering for any event', function () {
-    ['event' => $event, 'category' => $category, 'user' => $organizer] = makeCheckoutContext();
-    $organizer->forceFill(['role' => UserRole::Organizer])->save();
+it('forbids internal roles from registering for any event', function (UserRole $role) {
+    ['event' => $event, 'category' => $category, 'user' => $user] = makeCheckoutContext();
+    $user->forceFill(['role' => $role])->save();
 
-    $this->actingAs($organizer)
+    $this->actingAs($user)
         ->get(route('events.checkout.create', $event->slug))
         ->assertForbidden();
 
-    $this->actingAs($organizer)
+    $this->actingAs($user)
         ->post(route('events.checkout.store', $event->slug), checkoutPayload($category))
         ->assertForbidden();
 
     expect(Order::query()->count())->toBe(0);
-});
+})->with([
+    UserRole::Organizer,
+    UserRole::Staff,
+    UserRole::Admin,
+]);
 
 it('preselects the requested category on checkout', function () {
     ['event' => $event, 'user' => $user] = makeCheckoutContext();
