@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\EventStatus;
 use App\Enums\OrganizerStatus;
 use App\Enums\RegistrationStatus;
+use Carbon\CarbonImmutable;
 use Database\Factories\EventFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -15,7 +16,6 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Support\Carbon;
 
 /**
  * @property int $id
@@ -24,15 +24,15 @@ use Illuminate\Support\Carbon;
  * @property string $slug
  * @property string $name
  * @property string $description
- * @property Carbon $start_at
- * @property Carbon $registration_close
+ * @property CarbonImmutable $start_at
+ * @property CarbonImmutable $registration_close
  * @property string $venue
  * @property string|null $gpx_path
  * @property EventStatus $status
  * @property string $qr_secret
- * @property Carbon|null $published_at
- * @property Carbon|null $reminder_sent_at
- * @property Carbon|null $cancelled_at
+ * @property CarbonImmutable|null $published_at
+ * @property CarbonImmutable|null $reminder_sent_at
+ * @property CarbonImmutable|null $cancelled_at
  * @property string|null $cancellation_reason
  * @property string|null $review_note
  * @property array<string, string>|null $documents
@@ -104,6 +104,14 @@ class Event extends Model
     public function city(): BelongsTo
     {
         return $this->belongsTo(City::class);
+    }
+
+    /**
+     * Get the event start time in the venue city's timezone.
+     */
+    public function startAtInVenueTimezone(): CarbonImmutable
+    {
+        return $this->start_at->copy()->timezone($this->city->timezone());
     }
 
     /**

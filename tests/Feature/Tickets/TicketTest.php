@@ -80,6 +80,29 @@ it('downloads the owner e-ticket as a pdf', function () {
     expect($response->getContent())->toStartWith('%PDF-');
 });
 
+it('prints the event schedule in the venue timezone on the e-ticket pdf', function (string $city, string $expected): void {
+    $user = User::factory()->create();
+    $registration = makeTicketRegistration(['user_id' => $user->id]);
+
+    $registration->event->city->update(['name' => $city]);
+    $registration->event->update(['start_at' => '2026-12-20 01:00:00']);
+
+    $response = $this->actingAs($user)
+        ->get(route('tickets.pdf', $registration))
+        ->assertOk();
+
+    expect($response->getContent())
+        ->toContain('E-TICKET')
+        ->toContain('NOMOR BIB')
+        ->toContain('LUNAS')
+        ->toContain('Tunjukkan QR ini kepada petugas')
+        ->toContain($expected);
+})->with([
+    'WIB' => ['Jakarta', '20 Desember 2026, 08:00 WIB'],
+    'WITA' => ['Makassar', '20 Desember 2026, 09:00 WITA'],
+    'WIT' => ['Jayapura', '20 Desember 2026, 10:00 WIT'],
+]);
+
 it('downloads a calendar event for the ticket owner', function () {
     $user = User::factory()->create();
     $registration = makeTicketRegistration(['user_id' => $user->id]);

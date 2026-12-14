@@ -2,9 +2,11 @@
 
 namespace App\Actions\Tickets;
 
+use App\Enums\RegistrationStatus;
 use App\Models\Registration;
 use App\Services\QrCodeService;
 use App\Services\SimplePdfService;
+use Carbon\CarbonImmutable;
 
 class GenerateTicketPdf
 {
@@ -16,22 +18,32 @@ class GenerateTicketPdf
 
     public function handle(Registration $registration): string
     {
-        $registration->loadMissing(['event', 'category', 'rpcSlot']);
+        $registration->loadMissing(['event.city', 'category', 'rpcSlot']);
+
+        $startAt = $registration->event->startAtInVenueTimezone();
+        $localizedStartAt = $startAt->locale('id');
+        $startAt = $localizedStartAt instanceof CarbonImmutable ? $localizedStartAt : $startAt;
 
         $payload = $this->ticketQrPayload->handle($registration);
         $qrJpeg = $this->qrCodeService->jpeg($payload, 320, 4);
 
-        return $this->simplePdfService->render([
-            ['text' => 'E-TICKET', 'size' => 24, 'bold' => true],
-            ['text' => $registration->event->name, 'size' => 18, 'bold' => true],
-            ['text' => 'Nomor BIB: '.$registration->bib, 'size' => 16, 'bold' => true],
-            ['text' => 'Peserta: '.$registration->participant_name],
-            ['text' => 'Kategori: '.$registration->category->name],
-            ['text' => 'Tanggal: '.$registration->event->start_at->translatedFormat('d F Y, H:i')],
-            ['text' => 'Lokasi: '.$registration->event->venue],
-            ['text' => 'RPC: '.(optional($registration->rpcSlot)->location ?? 'Belum memilih slot')],
-            ['text' => 'Status: '.$registration->status->value],
-            ['text' => 'Tunjukkan QR ini kepada petugas saat mengambil race pack.'],
+        $statusLabel = match ($registration->status) {
+            RegistrationStatus::Paid => 'LUNAS',
+            RegistrationStatus::Pending => 'MENUNGGU PEMBAYARAN',
+            RegistrationStatus::Expired => 'KEDALUWARSA',
+            RegistrationStatus::Cancelled => 'DIBATALKAN',
+        };
+
+        return $this->simplePdfService->renderTicket([
+            'event' => $registration->event->name,
+            'bib' => $registration->bib ?? '-',
+            'participant' => $registration->participant_name,
+            'category' => $registration->category->name,
+            'schedule' => $startAt->translatedFormat('d F Y, H:i').' '.$startAt->format('T'),
+            'venue' => $registration->event->venue,
+            'rpc' => optional($registration->rpcSlot)->location ?? 'Belum memilih slot',
+            'status' => $registration->status->value,
+            'status_label' => $statusLabel,
         ], $qrJpeg);
     }
 }
