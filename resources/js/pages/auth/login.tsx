@@ -11,7 +11,6 @@ import { Spinner } from '@/components/ui/spinner';
 import { register } from '@/routes';
 import { store } from '@/routes/login';
 import { request } from '@/routes/password';
-import PasskeyVerify from '@/components/passkey-verify';
 import type { TeamInvitationContext } from '@/types';
 
 type Props = {
@@ -35,8 +34,6 @@ export default function Login({
                     action="Masuk"
                 />
             )}
-
-            <PasskeyVerify />
 
             <Form
                 {...store.form()}

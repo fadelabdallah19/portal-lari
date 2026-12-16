@@ -5,16 +5,21 @@ use App\Enums\UserRole;
 use App\Models\Team;
 use App\Models\TeamInvitation;
 use App\Models\User;
-use Illuminate\Http\Request;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Facades\Route;
 use Inertia\Testing\AssertableInertia as Assert;
 use Laravel\Fortify\Features;
-use Laravel\Passkeys\Contracts\PasskeyLoginResponse;
 
 test('login screen can be rendered', function () {
     $response = $this->get(route('login'));
 
     $response->assertOk();
+});
+
+test('passkey authentication routes are not registered', function () {
+    expect(Route::has('passkey.login'))->toBeFalse()
+        ->and(Route::has('passkey.login-options'))->toBeFalse()
+        ->and(Route::has('passkey.confirm'))->toBeFalse();
 });
 
 test('login screen includes team invitation context', function () {
@@ -116,20 +121,6 @@ test('authenticated admins without a team are redirected away from the login scr
     $response = $this->actingAs($admin)->get(route('login'));
 
     $response->assertRedirect(route('admin.dashboard'));
-});
-
-test('passkey login response redirects to the current team dashboard', function () {
-    $user = User::factory()->create();
-
-    $request = Request::create(route('login', absolute: false), 'GET', server: [
-        'HTTP_ACCEPT' => 'application/json',
-    ]);
-    $request->setLaravelSession($this->app['session.store']);
-    $request->setUserResolver(fn () => $user);
-
-    $jsonResponse = app(PasskeyLoginResponse::class)->toResponse($request);
-
-    expect($jsonResponse->getData()->redirect)->toBe(route('dashboard', ['current_team' => $user->personalTeam()->slug]));
 });
 
 test('users with two factor enabled are redirected to two factor challenge', function () {
