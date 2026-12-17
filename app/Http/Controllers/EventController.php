@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -39,59 +40,73 @@ class EventController extends Controller
             'distance' => ['nullable', 'string', 'max:10'],
         ]);
 
-        $today = Carbon::now()->startOfDay();
+        $page = max(1, $request->integer('page', 1));
 
-        $events = Event::query()
-            ->publiclyVisible()
-            ->with([
-                'city:id,name',
-                'organizer:id,name',
-                'categories' => fn ($query) => $query
-                    ->select(['id', 'event_id', 'distance_id', 'name', 'quota'])
-                    ->with('distance:id,code')
-                    ->with(['priceTiers' => fn ($query) => $query
-                        ->select(['id', 'category_id', 'label', 'price', 'starts_on', 'ends_on'])])
-                    ->withCount('activeRegistrations'),
-            ])
-            ->when(filled($filters['q'] ?? null), function (Builder $query) use ($filters) {
-                $search = $filters['q'];
+        $cacheKey = 'events.directory:'.sha1((string) json_encode([
+            'q' => $filters['q'] ?? '',
+            'city' => $filters['city'] ?? '',
+            'month' => $filters['month'] ?? '',
+            'distance' => $filters['distance'] ?? '',
+            'page' => $page,
+        ]));
 
-                $query->where(function (Builder $query) use ($search) {
-                    $query->where('name', 'like', "%{$search}%")
-                        ->orWhereHas('organizer', fn (Builder $organizerQuery) => $organizerQuery
-                            ->where('name', 'like', "%{$search}%"));
-                });
-            })
-            ->when(filled($filters['city'] ?? null), fn (Builder $query) => $query
-                ->whereHas('city', fn (Builder $cityQuery) => $cityQuery
-                    ->where('name', $filters['city'])))
-            ->when(filled($filters['month'] ?? null), function (Builder $query) use ($filters) {
-                $month = Carbon::parse($filters['month'].'-01');
+        $props = Cache::remember($cacheKey, now()->addSeconds(60), function () use ($filters, $page, $resolveEventStatus): array {
+            $today = Carbon::now()->startOfDay();
 
-                $query->whereBetween('start_at', [
-                    $month->copy()->startOfMonth(),
-                    $month->copy()->endOfMonth(),
-                ]);
-            })
-            ->when(filled($filters['distance'] ?? null), fn (Builder $query) => $query
-                ->whereHas('categories.distance', fn (Builder $distanceQuery) => $distanceQuery
-                    ->where('code', $filters['distance'])))
-            ->orderBy('start_at')
-            ->paginate(12)
-            ->withQueryString()
-            ->through(fn (Event $event) => $this->eventCard($event, $resolveEventStatus, $today));
+            $events = Event::query()
+                ->publiclyVisible()
+                ->with([
+                    'city:id,name',
+                    'organizer:id,name',
+                    'categories' => fn ($query) => $query
+                        ->select(['id', 'event_id', 'distance_id', 'name', 'quota'])
+                        ->with('distance:id,code')
+                        ->with(['priceTiers' => fn ($query) => $query
+                            ->select(['id', 'category_id', 'label', 'price', 'starts_on', 'ends_on'])])
+                        ->withCount('activeRegistrations'),
+                ])
+                ->when(filled($filters['q'] ?? null), function (Builder $query) use ($filters) {
+                    $search = $filters['q'];
 
-        return Inertia::render('events/index', [
-            'events' => $events,
-            'cities' => City::query()->orderBy('name')->pluck('name'),
-            'distances' => Distance::query()->orderBy('km')->get(['code', 'km']),
-            'filters' => [
-                'q' => $filters['q'] ?? '',
-                'city' => $filters['city'] ?? '',
-                'month' => $filters['month'] ?? '',
-                'distance' => $filters['distance'] ?? '',
-            ],
-        ]);
+                    $query->where(function (Builder $query) use ($search) {
+                        $query->where('name', 'like', "%{$search}%")
+                            ->orWhereHas('organizer', fn (Builder $organizerQuery) => $organizerQuery
+                                ->where('name', 'like', "%{$search}%"));
+                    });
+                })
+                ->when(filled($filters['city'] ?? null), fn (Builder $query) => $query
+                    ->whereHas('city', fn (Builder $cityQuery) => $cityQuery
+                        ->where('name', $filters['city'])))
+                ->when(filled($filters['month'] ?? null), function (Builder $query) use ($filters) {
+                    $month = Carbon::parse($filters['month'].'-01');
+
+                    $query->whereBetween('start_at', [
+                        $month->copy()->startOfMonth(),
+                        $month->copy()->endOfMonth(),
+                    ]);
+                })
+                ->when(filled($filters['distance'] ?? null), fn (Builder $query) => $query
+                    ->whereHas('categories.distance', fn (Builder $distanceQuery) => $distanceQuery
+                        ->where('code', $filters['distance'])))
+                ->orderBy('start_at')
+                ->paginate(12, ['*'], 'page', $page)
+                ->withQueryString()
+                ->through(fn (Event $event) => $this->eventCard($event, $resolveEventStatus, $today));
+
+            return [
+                'events' => $events->toArray(),
+                'cities' => City::query()->orderBy('name')->pluck('name')->all(),
+                'distances' => Distance::query()->orderBy('km')->get(['code', 'km'])->toArray(),
+                'filters' => [
+                    'q' => $filters['q'] ?? '',
+                    'city' => $filters['city'] ?? '',
+                    'month' => $filters['month'] ?? '',
+                    'distance' => $filters['distance'] ?? '',
+                ],
+            ];
+        });
+
+        return Inertia::render('events/index', $props);
     }
 
     /**
@@ -273,42 +288,49 @@ class EventController extends Controller
             return [];
         }
 
-        try {
-            $disk = Storage::disk();
-            if (! $disk->exists($path)) {
-                return [];
-            }
+        $cacheKey = sprintf(
+            'events.gpx-coordinates:%d:%s',
+            $event->id,
+            sha1($path.'|'.($event->updated_at?->getTimestamp() ?? '')),
+        );
 
-            $contents = $disk->get($path);
+        try {
+            return Cache::remember($cacheKey, now()->addHour(), function () use ($path): array {
+                $disk = Storage::disk();
+                if (! $disk->exists($path)) {
+                    return [];
+                }
+
+                $contents = $disk->get($path);
+                if (! is_string($contents) || strlen($contents) > 10_000_000) {
+                    return [];
+                }
+
+                $xml = simplexml_load_string($contents, \SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOCDATA | LIBXML_NOBLANKS);
+                if ($xml === false) {
+                    return [];
+                }
+
+                $coordinates = [];
+                foreach ($xml->xpath('//*[local-name()="trkpt" or local-name()="rtept"]') ?: [] as $point) {
+                    $latitude = (float) ($point['lat'] ?? 0);
+                    $longitude = (float) ($point['lon'] ?? 0);
+                    if ($latitude >= -90 && $latitude <= 90 && $longitude >= -180 && $longitude <= 180) {
+                        $coordinates[] = ['latitude' => $latitude, 'longitude' => $longitude];
+                    }
+
+                    if (count($coordinates) >= 5000) {
+                        break;
+                    }
+                }
+
+                return $coordinates;
+            });
         } catch (UnableToCheckExistence|UnableToReadFile $exception) {
             report($exception);
 
             return [];
         }
-
-        if (! is_string($contents) || strlen($contents) > 10_000_000) {
-            return [];
-        }
-
-        $xml = simplexml_load_string($contents, \SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOCDATA | LIBXML_NOBLANKS);
-        if ($xml === false) {
-            return [];
-        }
-
-        $coordinates = [];
-        foreach ($xml->xpath('//*[local-name()="trkpt" or local-name()="rtept"]') ?: [] as $point) {
-            $latitude = (float) ($point['lat'] ?? 0);
-            $longitude = (float) ($point['lon'] ?? 0);
-            if ($latitude >= -90 && $latitude <= 90 && $longitude >= -180 && $longitude <= 180) {
-                $coordinates[] = ['latitude' => $latitude, 'longitude' => $longitude];
-            }
-
-            if (count($coordinates) >= 5000) {
-                break;
-            }
-        }
-
-        return $coordinates;
     }
 
     /**

@@ -1,5 +1,6 @@
 {
     "$schema": "https://openapi.vercel.sh/vercel.json",
+    "regions": ["sin1"],
     "services": {
         "app": {
             "root": ".",
@@ -7,6 +8,34 @@
             "runtime": "container"
         }
     },
+    "headers": [
+        {
+            "source": "/build/(.*)",
+            "headers": [
+                {
+                    "key": "Cache-Control",
+                    "value": "public, max-age=31536000, immutable"
+                },
+                {
+                    "key": "Vercel-CDN-Cache-Control",
+                    "value": "public, s-maxage=31536000, immutable"
+                }
+            ]
+        },
+        {
+            "source": "/favicon.svg",
+            "headers": [
+                {
+                    "key": "Cache-Control",
+                    "value": "public, max-age=86400"
+                },
+                {
+                    "key": "Vercel-CDN-Cache-Control",
+                    "value": "public, s-maxage=86400"
+                }
+            ]
+        }
+    ],
     "rewrites": [
         {
             "source": "/(.*)",

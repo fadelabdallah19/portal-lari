@@ -270,6 +270,13 @@ Scheduler tidak dijalankan otomatis pada demo.
 - UI menampilkan waktu sesuai zona waktu browser.
 - E-ticket PDF menampilkan waktu sesuai zona venue: **WIB**, **WITA**, atau **WIT**.
 
+### Performa dan caching
+
+- `vercel.json` menempatkan container di region **`sin1` (Singapore)** agar dekat dengan database dan storage Supabase.
+- Asset build (`/build/*`) dan `/favicon.svg` memakai header cache immutable di CDN Vercel.
+- Data direktori event publik (`/` dan `/events`) di-cache selama **60 detik**; perubahan event atau kuota bisa terlihat terlambat maksimal 60 detik.
+- Koordinat rute GPX di-cache selama **1 jam** per event dan path file, sehingga halaman detail event tidak membaca storage di setiap request.
+
 ## Perintah Pengembangan
 
 ```bash
@@ -352,13 +359,13 @@ Sebelum deploy:
 - jalankan migrasi database
 - untuk demo ini queue worker dan scheduler belum dijalankan
 
-Deploy dari CLI:
+Push ke branch `main` memicu deployment otomatis melalui Git integration Vercel. Untuk deploy manual dari CLI:
 
 ```bash
 vercel deploy --prod --yes --archive=tgz
 ```
 
-`.vercelignore` membatasi file yang diunggah, dan `Dockerfile.vercel` membersihkan cache bootstrap sebelum `composer dump-autoload` agar build produksi tidak membawa package dev.
+`vercel.json` mengatur region container `sin1` dan cache header asset. `.vercelignore` membatasi file yang diunggah, dan `Dockerfile.vercel` membersihkan cache bootstrap sebelum `composer dump-autoload` agar build produksi tidak membawa package dev. Pastikan perubahan `vercel.json` ikut di-commit dan di-push agar dipakai oleh deployment berikutnya.
 
 ## Batasan Demo
 
@@ -367,7 +374,7 @@ vercel deploy --prod --yes --archive=tgz
 - Scheduler tidak dikonfigurasi untuk demo.
 - Pengelolaan order oleh admin tidak termasuk; order dikelola di sisi EO.
 - Dashboard admin tidak menampilkan statistik pendapatan atau peserta berbayar.
-- Konfigurasi HTTPS/proxy untuk deployment produksi belum final.
+- Demo produksi memakai domain `portallari.vercel.app`; domain kustom belum dikonfigurasi.
 
 ## Lisensi
 

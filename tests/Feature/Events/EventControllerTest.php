@@ -174,6 +174,34 @@ test('directory combines search city and distance filters', function () {
         );
 });
 
+test('directory caches event cards briefly before refreshing', function () {
+    createCatalogEvent(['name' => 'First Event']);
+
+    $this->get(route('events.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('events.data', 1)
+            ->where('events.data.0.name', 'First Event')
+        );
+
+    createCatalogEvent(['name' => 'Second Event']);
+
+    $this->get(route('events.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('events.data', 1)
+            ->where('events.data.0.name', 'First Event')
+        );
+
+    $this->travel(61)->seconds();
+
+    $this->get(route('events.index'))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->has('events.data', 2)
+        );
+});
+
 test('event detail exposes categories price tiers race pack and rpc slots', function () {
     $event = Event::factory()->create(['name' => 'Detail Event']);
     $category = Category::factory()->for($event)->create([
@@ -233,6 +261,35 @@ test('event detail marks internal accounts in the event payload', function (User
     UserRole::Staff,
     UserRole::Admin,
 ]);
+
+test('event detail caches parsed route coordinates from storage', function () {
+    $path = 'event-documents/1/route.xml';
+    $event = Event::factory()->create(['gpx_path' => $path]);
+    $gpx = <<<'GPX'
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx><trk><trkseg><trkpt lat="-6.2" lon="106.8"/><trkpt lat="-6.3" lon="106.9"/></trkseg></trk></gpx>
+GPX;
+
+    $disk = Mockery::mock(Filesystem::class);
+    $disk->shouldReceive('exists')->once()->with($path)->andReturnTrue();
+    $disk->shouldReceive('get')->once()->with($path)->andReturn($gpx);
+    Storage::shouldReceive('disk')->once()->andReturn($disk);
+
+    $assertRouteCoordinates = function () use ($event): void {
+        $this->get(route('events.show', $event->slug))
+            ->assertOk()
+            ->assertInertia(fn (Assert $page) => $page
+                ->has('event.routeCoordinates', 2)
+                ->where('event.routeCoordinates.0.latitude', -6.2)
+                ->where('event.routeCoordinates.0.longitude', 106.8)
+                ->where('event.routeCoordinates.1.latitude', -6.3)
+                ->where('event.routeCoordinates.1.longitude', 106.9)
+            );
+    };
+
+    $assertRouteCoordinates();
+    $assertRouteCoordinates();
+});
 
 test('event detail still renders when route storage is unavailable', function () {
     $path = 'event-documents/1/route.xml';
