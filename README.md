@@ -206,7 +206,7 @@ Untuk akun pelari, lakukan registrasi baru. Jika `FORTIFY_AUTO_VERIFY_REGISTRATI
 FORTIFY_AUTO_VERIFY_REGISTRATION=true
 ```
 
-Gunakan `true` untuk demo lokal agar registrasi tidak membutuhkan email verifikasi. Untuk lingkungan produksi, gunakan `false`.
+Gunakan `true` untuk demo agar registrasi tidak membutuhkan email verifikasi. Untuk aplikasi produksi nyata, gunakan `false`.
 
 ### Penyimpanan dokumen
 
@@ -220,14 +220,16 @@ Untuk menyimpan dokumen organizer dan bukti handover di object storage:
 
 ```dotenv
 FILESYSTEM_DISK=s3
-AWS_ACCESS_KEY_ID=
-AWS_SECRET_ACCESS_KEY=
+S3_ACCESS_KEY_ID=
+S3_SECRET_ACCESS_KEY=
 AWS_DEFAULT_REGION=ap-southeast-1
 AWS_BUCKET=
 AWS_ENDPOINT=
 AWS_URL=
 AWS_USE_PATH_STYLE_ENDPOINT=true
 ```
+
+`S3_ACCESS_KEY_ID` dan `S3_SECRET_ACCESS_KEY` adalah alias opsional untuk kredensial. Gunakan nama ini saat deploy ke Vercel, karena Vercel tidak meneruskan `AWS_ACCESS_KEY_ID` dan `AWS_SECRET_ACCESS_KEY` ke container runtime. Jika alias tidak diisi, aplikasi tetap membaca `AWS_ACCESS_KEY_ID` dan `AWS_SECRET_ACCESS_KEY` seperti biasa.
 
 Contoh endpoint Supabase Storage:
 
@@ -245,7 +247,7 @@ PAYMENT_WEBHOOK_SECRET=
 PAYMENT_FEE=0
 ```
 
-Pembayaran dapat disimulasikan dari halaman order. Integrasi payment gateway produksi belum termasuk dalam lingkup demo.
+Pembayaran dapat disimulasikan dari halaman order. Untuk demo yang berjalan di produksi, set `PAYMENT_SANDBOX=true` agar tombol simulasi tetap tersedia. Integrasi payment gateway produksi belum termasuk dalam lingkup demo.
 
 ### Queue dan email
 
@@ -338,18 +340,25 @@ tests/Feature/          Feature test Pest
 
 ## Deployment
 
-Konfigurasi container untuk Vercel tersedia di `Dockerfile.vercel`, `Caddyfile`, dan `vercel.json`.
+Demo produksi berjalan di **https://portallari.vercel.app**. Konfigurasi container untuk Vercel tersedia di `Dockerfile.vercel`, `Caddyfile`, dan `vercel.json`.
 
 Sebelum deploy:
 
 - set `APP_ENV=production`, `APP_DEBUG=false`, dan `APP_KEY`
 - arahkan `DB_*` ke database produksi
-- set `FILESYSTEM_DISK=s3` beserta variabel `AWS_*` jika memakai object storage
-- set `PAYMENT_WEBHOOK_SECRET` dengan nilai acak yang kuat
+- set `FILESYSTEM_DISK=s3`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, `AWS_BUCKET`, `AWS_ENDPOINT`, dan `AWS_USE_PATH_STYLE_ENDPOINT` jika memakai object storage
+- set `PAYMENT_SANDBOX=true` untuk demo pembayaran sandbox
+- set `PAYMENT_WEBHOOK_SECRET` dengan nilai acak yang kuat jika webhook dipakai
 - jalankan migrasi database
-- jalankan queue worker dan scheduler
+- untuk demo ini queue worker dan scheduler belum dijalankan
 
-Deployment belum diaktifkan untuk demo ini.
+Deploy dari CLI:
+
+```bash
+vercel deploy --prod --yes --archive=tgz
+```
+
+`.vercelignore` membatasi file yang diunggah, dan `Dockerfile.vercel` membersihkan cache bootstrap sebelum `composer dump-autoload` agar build produksi tidak membawa package dev.
 
 ## Batasan Demo
 

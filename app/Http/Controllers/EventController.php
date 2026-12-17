@@ -20,6 +20,9 @@ use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Inertia;
 use Inertia\Response;
+use League\Flysystem\UnableToCheckExistence;
+use League\Flysystem\UnableToReadFile;
+use League\Flysystem\UnableToRetrieveMetadata;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class EventController extends Controller
@@ -243,10 +246,16 @@ class EventController extends Controller
         $path = $this->gpxPath($event);
         abort_if($path === null, 404);
 
-        $disk = Storage::disk();
-        abort_unless($disk->exists($path), 404);
+        try {
+            $disk = Storage::disk();
+            abort_unless($disk->exists($path), 404);
 
-        return $disk->download($path, $event->slug.'.gpx');
+            return $disk->download($path, $event->slug.'.gpx');
+        } catch (UnableToCheckExistence|UnableToReadFile|UnableToRetrieveMetadata $exception) {
+            report($exception);
+
+            abort(404);
+        }
     }
 
     private function gpxPath(Event $event): ?string
@@ -264,13 +273,20 @@ class EventController extends Controller
             return [];
         }
 
-        $disk = Storage::disk();
-        if (! $disk->exists($path)) {
+        try {
+            $disk = Storage::disk();
+            if (! $disk->exists($path)) {
+                return [];
+            }
+
+            $contents = $disk->get($path);
+        } catch (UnableToCheckExistence|UnableToReadFile $exception) {
+            report($exception);
+
             return [];
         }
 
-        $contents = $disk->get($path);
-        if (strlen($contents) > 10_000_000) {
+        if (! is_string($contents) || strlen($contents) > 10_000_000) {
             return [];
         }
 

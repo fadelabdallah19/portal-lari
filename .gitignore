@@ -47,3 +47,5 @@ yarn-error.log
 .presentation.pptx
 presentation.md
 presentation.pptx
+.vercel
+.env*

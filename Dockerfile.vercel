@@ -33,7 +33,8 @@ ENV APP_ENV=production \
     LOG_CHANNEL=stderr \
     MAIL_MAILER=log
 
-RUN mkdir -p \
+RUN rm -f bootstrap/cache/*.php \
+    && mkdir -p \
         storage/app/private \
         storage/app/public \
         storage/framework/cache/data \

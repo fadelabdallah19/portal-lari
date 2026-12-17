@@ -12,8 +12,12 @@ use App\Models\RacepackItem;
 use App\Models\Registration;
 use App\Models\RpcSlot;
 use App\Models\User;
+use Illuminate\Contracts\Filesystem\Filesystem;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
+use League\Flysystem\UnableToCheckFileExistence;
+use Mockery;
 
 /**
  * @param  array<string, mixed>  $eventAttributes
@@ -229,6 +233,40 @@ test('event detail marks internal accounts in the event payload', function (User
     UserRole::Staff,
     UserRole::Admin,
 ]);
+
+test('event detail still renders when route storage is unavailable', function () {
+    $path = 'event-documents/1/route.xml';
+    $event = Event::factory()->create(['gpx_path' => $path]);
+
+    $disk = Mockery::mock(Filesystem::class);
+    $disk->shouldReceive('exists')
+        ->once()
+        ->with($path)
+        ->andThrow(UnableToCheckFileExistence::forLocation($path));
+
+    Storage::shouldReceive('disk')->once()->andReturn($disk);
+
+    $this->get(route('events.show', $event->slug))
+        ->assertOk()
+        ->assertInertia(fn (Assert $page) => $page
+            ->where('event.routeCoordinates', [])
+        );
+});
+
+test('route file returns 404 when route storage is unavailable', function () {
+    $path = 'event-documents/1/route.xml';
+    $event = Event::factory()->create(['gpx_path' => $path]);
+
+    $disk = Mockery::mock(Filesystem::class);
+    $disk->shouldReceive('exists')
+        ->once()
+        ->with($path)
+        ->andThrow(UnableToCheckFileExistence::forLocation($path));
+
+    Storage::shouldReceive('disk')->once()->andReturn($disk);
+
+    $this->get(route('events.route-file', $event->slug))->assertNotFound();
+});
 
 test('event detail returns 404 for events that are not publicly visible', function () {
     $draftEvent = Event::factory()->draft()->create();
