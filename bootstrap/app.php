@@ -28,6 +28,7 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->validateCsrfTokens(except: [
             'payments/webhook',
+            'payments/midtrans/webhook',
         ]);
 
         $middleware->redirectUsersTo(function (Request $request): string {

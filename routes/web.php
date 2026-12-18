@@ -33,12 +33,14 @@ Route::get('/events/{event:slug}/results', [EventController::class, 'results'])-
 Route::get('/events/{event:slug}/route-file', [EventController::class, 'routeFile'])->name('events.route-file');
 
 Route::post('payments/webhook', [PaymentController::class, 'webhook'])->name('payments.webhook');
+Route::post('payments/midtrans/webhook', [PaymentController::class, 'midtransWebhook'])->name('payments.midtrans.webhook');
 
 Route::middleware(['auth', 'verified'])->group(function () {
     Route::get('events/{event:slug}/checkout', [CheckoutController::class, 'create'])->name('events.checkout.create');
     Route::post('events/{event:slug}/checkout', [CheckoutController::class, 'store'])->name('events.checkout.store');
 
     Route::get('orders/{order}/payment', [PaymentController::class, 'show'])->name('orders.payment');
+    Route::post('orders/{order}/payment/midtrans', [PaymentController::class, 'payWithMidtrans'])->name('orders.payment.midtrans');
     Route::post('orders/{order}/payment/simulate', [PaymentController::class, 'simulate'])->name('orders.payment.simulate');
     Route::post('orders/{order}/cancel', [OrderController::class, 'cancel'])->name('orders.cancel');
 

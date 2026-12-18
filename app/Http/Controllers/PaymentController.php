@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Payments\CreateMidtransTransaction;
 use App\Actions\Payments\HandlePaymentWebhook;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
@@ -10,8 +11,10 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
+use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 
 class PaymentController extends Controller
 {
@@ -53,6 +56,10 @@ class PaymentController extends Controller
                 ])->values()->all(),
             ],
             'sandbox' => (bool) config('payments.sandbox', true),
+            'midtrans' => [
+                'enabled' => $this->midtransConfigured(),
+                'sandbox' => ! (bool) config('payments.midtrans.is_production', false),
+            ],
         ]);
     }
 
@@ -83,6 +90,30 @@ class PaymentController extends Controller
         return to_route('tickets.index');
     }
 
+    public function payWithMidtrans(
+        Request $request,
+        Order $order,
+        CreateMidtransTransaction $createMidtransTransaction,
+    ): SymfonyResponse {
+        abort_unless($order->user_id === $request->user()->id, 403);
+
+        if ($order->status === OrderStatus::Paid) {
+            return to_route('tickets.index');
+        }
+
+        if ($order->status !== OrderStatus::Pending) {
+            return back()->withErrors(['payment' => 'Order ini sudah tidak dapat dibayar.']);
+        }
+
+        if ($order->expires_at !== null && $order->expires_at->isPast()) {
+            return back()->withErrors(['payment' => 'Order sudah kedaluwarsa.']);
+        }
+
+        $redirectUrl = $createMidtransTransaction->handle($order, $request->user());
+
+        return Inertia::location($redirectUrl);
+    }
+
     public function webhook(Request $request, HandlePaymentWebhook $handlePaymentWebhook): JsonResponse
     {
         $secret = (string) config('payments.webhook_secret');
@@ -109,5 +140,103 @@ class PaymentController extends Controller
             'payment_id' => $payment->id,
             'payment_status' => $payment->status->value,
         ]);
+    }
+
+    public function midtransWebhook(Request $request, HandlePaymentWebhook $handlePaymentWebhook): JsonResponse
+    {
+        $serverKey = trim((string) config('payments.midtrans.server_key'));
+        $signatureSecretKey = trim((string) config('payments.midtrans.signature_secret_key'));
+        $signatureKey = $signatureSecretKey !== '' ? $signatureSecretKey : $serverKey;
+
+        if ($signatureKey === '') {
+            return response()->json(['message' => 'Midtrans is not configured.'], 503);
+        }
+
+        $payload = $request->all();
+        $orderCode = $this->stringValue($payload['order_id'] ?? null);
+        $statusCode = $this->stringValue($payload['status_code'] ?? null);
+        $grossAmount = $this->stringValue($payload['gross_amount'] ?? null);
+        $signature = $this->stringValue($payload['signature_key'] ?? null);
+
+        $expectedSignature = hash('sha512', $orderCode.$statusCode.$grossAmount.$signatureKey);
+
+        if (
+            $orderCode === ''
+            || $signature === ''
+            || ! hash_equals($expectedSignature, $signature)
+        ) {
+            return response()->json(['message' => 'Invalid signature.'], 401);
+        }
+
+        if (! is_numeric($grossAmount)) {
+            return response()->json(['message' => 'Invalid gross amount.'], 422);
+        }
+
+        $paymentStatus = $this->midtransPaymentStatus($payload);
+
+        if ($paymentStatus === null) {
+            return response()->json(['status' => 'ignored']);
+        }
+
+        $paidAt = $this->stringValue(
+            $payload['settlement_time']
+                ?? $payload['transaction_time']
+                ?? null,
+        );
+
+        try {
+            $payment = $handlePaymentWebhook->handle([
+                'order_code' => $orderCode,
+                'gateway_ref' => $orderCode,
+                'amount' => (int) round((float) $grossAmount),
+                'method' => $this->stringValue($payload['payment_type'] ?? null) ?: 'midtrans',
+                'status' => $paymentStatus->value,
+                'paid_at' => $paidAt !== '' ? $paidAt : now()->toIso8601String(),
+            ]);
+        } catch (ValidationException $exception) {
+            return response()->json([
+                'message' => $exception->getMessage(),
+                'errors' => $exception->errors(),
+            ], 422);
+        }
+
+        return response()->json([
+            'status' => 'ok',
+            'payment_id' => $payment->id,
+            'payment_status' => $payment->status->value,
+        ]);
+    }
+
+    private function midtransConfigured(): bool
+    {
+        return trim((string) config('payments.midtrans.server_key')) !== '';
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private function midtransPaymentStatus(array $payload): ?PaymentStatus
+    {
+        $transactionStatus = $this->stringValue($payload['transaction_status'] ?? null);
+        $fraudStatus = $this->stringValue($payload['fraud_status'] ?? null);
+
+        return match ($transactionStatus) {
+            'capture' => $fraudStatus === 'accept'
+                ? PaymentStatus::Paid
+                : ($fraudStatus === 'deny' ? PaymentStatus::Failed : PaymentStatus::Pending),
+            'settlement' => PaymentStatus::Paid,
+            'pending' => PaymentStatus::Pending,
+            'deny', 'cancel', 'failure' => PaymentStatus::Failed,
+            'expire' => PaymentStatus::Expired,
+            'refund', 'partial_refund' => PaymentStatus::Refunded,
+            default => null,
+        };
+    }
+
+    private function stringValue(mixed $value): string
+    {
+        return is_string($value) || is_int($value) || is_float($value)
+            ? (string) $value
+            : '';
     }
 }

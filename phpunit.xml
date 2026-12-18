@@ -28,6 +28,11 @@
         <env name="DB_URL" value=""/>
         <env name="FILESYSTEM_DISK" value="local"/>
         <env name="MAIL_MAILER" value="array"/>
+        <env name="PAYMENT_SANDBOX" value="true"/>
+        <env name="MIDTRANS_SERVER_KEY" value=""/>
+        <env name="MIDTRANS_CLIENT_KEY" value=""/>
+        <env name="MIDTRANS_SIGNATURE_SECRET_KEY" value=""/>
+        <env name="MIDTRANS_IS_PRODUCTION" value="false"/>
         <env name="QUEUE_CONNECTION" value="sync"/>
         <env name="SESSION_DRIVER" value="array"/>
         <env name="PULSE_ENABLED" value="false"/>

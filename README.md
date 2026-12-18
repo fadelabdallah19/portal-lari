@@ -249,6 +249,25 @@ PAYMENT_FEE=0
 
 Pembayaran dapat disimulasikan dari halaman order. Untuk demo yang berjalan di produksi, set `PAYMENT_SANDBOX=true` agar tombol simulasi tetap tersedia. Integrasi payment gateway produksi belum termasuk dalam lingkup demo.
 
+### Midtrans Sandbox (QRIS / Virtual Account)
+
+Untuk menampilkan simulasi QRIS dan VA melalui Midtrans tanpa uang sungguhan:
+
+```dotenv
+MIDTRANS_SERVER_KEY=SB-Mid-server-xxxxxxxx
+MIDTRANS_CLIENT_KEY=SB-Mid-client-xxxxxxxx
+MIDTRANS_SIGNATURE_SECRET_KEY=xxxxxxxx
+MIDTRANS_IS_PRODUCTION=false
+PAYMENT_SANDBOX=false
+```
+
+- Halaman pembayaran akan menampilkan tombol **Bayar QRIS / VA** yang mengarahkan peserta ke halaman Midtrans Snap Sandbox.
+- Metode yang dibatasi di `config/payments.php` hanya QRIS (`other_qris`) dan Virtual Account bank (`bca_va`, `bni_va`, `bri_va`, `permata_va`, `cimb_va`, `echannel`, `other_va`). Pastikan channel tersebut aktif di dashboard Midtrans Sandbox.
+- Atur **Payment Notification URL** di dashboard Midtrans Sandbox ke `https://<domain-aplikasi>/payments/midtrans/webhook`.
+- Mulai 28 Oktober 2026, Midtrans memisahkan **Signature Secret Key** dari Server Key untuk verifikasi `signature_key` webhook. Ambil nilainya di **Settings → Access Keys → tab Payment → Signature Secret Key**. `MIDTRANS_SERVER_KEY` tetap dipakai untuk membuat transaksi Snap; `MIDTRANS_SIGNATURE_SECRET_KEY` dipakai untuk verifikasi webhook (fallback ke Server Key bila kosong).
+- Webhook Midtrans diverifikasi dengan signature SHA512 dan diproses melalui `HandlePaymentWebhook`, sehingga order, BIB, audit log, dan tiket tetap memakai alur yang sama.
+- Untuk pengujian lokal, gunakan tunnel publik (misalnya ngrok/cloudflared) untuk URL notifikasi. Jika `MIDTRANS_SERVER_KEY` kosong, tombol simulasi sandbox lama tetap tersedia sebagai fallback.
+
 ### Queue dan email
 
 ```dotenv

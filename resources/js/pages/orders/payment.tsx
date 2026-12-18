@@ -1,4 +1,4 @@
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { CheckCircle2, Clock, CreditCard, ExternalLink } from 'lucide-react';
 import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
@@ -13,12 +13,19 @@ import {
 import { formatEventDateTime, formatEventPrice } from '@/lib/events';
 import { cancel as cancelOrder } from '@/routes/orders';
 import { index as ticketsIndex } from '@/routes/tickets';
-import { simulate } from '@/routes/orders/payment';
+import {
+    midtrans as startMidtransPayment,
+    simulate,
+} from '@/routes/orders/payment';
 import type { PaymentOrder } from '@/types';
 
 type Props = {
     order: PaymentOrder;
     sandbox: boolean;
+    midtrans: {
+        enabled: boolean;
+        sandbox: boolean;
+    };
 };
 
 const statusLabels: Record<string, string> = {
@@ -28,8 +35,20 @@ const statusLabels: Record<string, string> = {
     cancelled: 'Dibatalkan',
 };
 
-export default function OrderPayment({ order, sandbox }: Props) {
+export default function OrderPayment({ order, sandbox, midtrans }: Props) {
     const [processing, setProcessing] = useState(false);
+    const { errors } = usePage<{ errors: Record<string, string> }>().props;
+
+    function payWithMidtrans() {
+        setProcessing(true);
+        router.post(
+            startMidtransPayment.url(order.id),
+            {},
+            {
+                onFinish: () => setProcessing(false),
+            },
+        );
+    }
 
     function simulatePayment() {
         setProcessing(true);
@@ -139,6 +158,15 @@ export default function OrderPayment({ order, sandbox }: Props) {
                             </div>
                         </div>
 
+                        {errors.payment && (
+                            <p
+                                role="alert"
+                                className="rounded-md border border-destructive/40 p-3 text-sm text-destructive"
+                            >
+                                {errors.payment}
+                            </p>
+                        )}
+
                         {order.status === 'paid' ? (
                             <div className="space-y-3">
                                 <p className="flex items-center gap-2 text-sm text-emerald-600">
@@ -155,21 +183,56 @@ export default function OrderPayment({ order, sandbox }: Props) {
                             </div>
                         ) : order.status === 'pending' ? (
                             <div className="space-y-3">
-                                <div className="rounded-lg border bg-muted/30 p-4 text-sm">
-                                    <p className="flex items-center gap-2 font-medium">
-                                        <CreditCard className="size-4" />
-                                        Instruksi pembayaran
-                                    </p>
-                                    <p className="mt-2 text-muted-foreground">
-                                        Transfer ke virtual account{' '}
-                                        <span className="font-mono font-medium text-foreground">
-                                            8808{' '}
-                                            {order.code.replace('ORD-', '')}
-                                        </span>{' '}
-                                        sebesar {formatEventPrice(order.total)}.
-                                    </p>
-                                </div>
-                                {sandbox && (
+                                {midtrans.enabled ? (
+                                    <>
+                                        <div className="rounded-lg border bg-muted/30 p-4 text-sm">
+                                            <p className="flex items-center gap-2 font-medium">
+                                                <CreditCard className="size-4" />
+                                                QRIS / Virtual Account
+                                            </p>
+                                            <p className="mt-2 text-muted-foreground">
+                                                Anda akan diarahkan ke halaman
+                                                Midtrans
+                                                {midtrans.sandbox
+                                                    ? ' Sandbox'
+                                                    : ''}{' '}
+                                                untuk memilih pembayaran QRIS
+                                                atau Virtual Account.
+                                                {midtrans.sandbox &&
+                                                    ' Mode simulasi: tidak ada dana sungguhan yang ditagih.'}
+                                            </p>
+                                        </div>
+                                        <Button
+                                            onClick={payWithMidtrans}
+                                            disabled={processing}
+                                            className="w-full sm:w-auto"
+                                        >
+                                            <CreditCard />
+                                            {processing
+                                                ? 'Memproses...'
+                                                : midtrans.sandbox
+                                                  ? 'Bayar QRIS / VA (Midtrans Sandbox)'
+                                                  : 'Bayar QRIS / VA'}
+                                        </Button>
+                                    </>
+                                ) : (
+                                    <div className="rounded-lg border bg-muted/30 p-4 text-sm">
+                                        <p className="flex items-center gap-2 font-medium">
+                                            <CreditCard className="size-4" />
+                                            Instruksi pembayaran
+                                        </p>
+                                        <p className="mt-2 text-muted-foreground">
+                                            Transfer ke virtual account{' '}
+                                            <span className="font-mono font-medium text-foreground">
+                                                8808{' '}
+                                                {order.code.replace('ORD-', '')}
+                                            </span>{' '}
+                                            sebesar{' '}
+                                            {formatEventPrice(order.total)}.
+                                        </p>
+                                    </div>
+                                )}
+                                {sandbox && !midtrans.enabled && (
                                     <Button
                                         onClick={simulatePayment}
                                         disabled={processing}
