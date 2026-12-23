@@ -135,12 +135,24 @@ it('refunds a midtrans payment through the midtrans api before updating local st
         'payload' => ['provider' => 'midtrans'],
     ]);
 
+    $transactionId = 'midtrans-transaction-123';
+
     Http::preventStrayRequests();
     Http::fake([
-        'https://api.sandbox.midtrans.com/v2/'.$order->code.'/refund' => Http::response([
+        'https://api.sandbox.midtrans.com/v2/'.$order->code.'/status' => Http::response([
+            'status_code' => '200',
+            'status_message' => 'Success, transaction is found',
+            'order_id' => $order->code,
+            'transaction_id' => $transactionId,
+            'transaction_status' => 'settlement',
+            'payment_type' => 'qris',
+            'gross_amount' => '150000.00',
+        ]),
+        'https://api.sandbox.midtrans.com/v2/'.$transactionId.'/refund' => Http::response([
             'status_code' => '200',
             'status_message' => 'Success, refund request is approved',
             'order_id' => $order->code,
+            'transaction_id' => $transactionId,
             'transaction_status' => 'refund',
             'refund_key' => 'refund-'.$order->code,
         ]),
@@ -152,11 +164,17 @@ it('refunds a midtrans payment through the midtrans api before updating local st
 
     expect($order->refresh()->status)->toBe(OrderStatus::Cancelled)
         ->and($registration->refresh()->status)->toBe(RegistrationStatus::Cancelled)
-        ->and($payment->refresh()->status)->toBe(PaymentStatus::Refunded);
+        ->and($payment->refresh()->status)->toBe(PaymentStatus::Refunded)
+        ->and($payment->payload['transaction_id'])->toBe($transactionId);
 
-    Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.sandbox.midtrans.com/v2/'.$order->code.'/refund'
+    Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.sandbox.midtrans.com/v2/'.$order->code.'/status'
+        && $request->method() === 'GET'
+        && $request->hasHeader('Authorization', 'Basic '.base64_encode('test-midtrans-server-key:')));
+
+    Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.sandbox.midtrans.com/v2/'.$transactionId.'/refund'
         && $request->method() === 'POST'
         && $request['refund_key'] === 'refund-'.$order->code
+        && $request['amount'] === 150_000
         && $request->hasHeader('Authorization', 'Basic '.base64_encode('test-midtrans-server-key:')));
 });
 
@@ -175,7 +193,15 @@ it('keeps a midtrans order paid when the refund api fails', function () {
 
     Http::preventStrayRequests();
     Http::fake([
-        'https://api.sandbox.midtrans.com/v2/'.$order->code.'/refund' => Http::response([
+        'https://api.sandbox.midtrans.com/v2/'.$order->code.'/status' => Http::response([
+            'status_code' => '200',
+            'order_id' => $order->code,
+            'transaction_id' => 'midtrans-transaction-failed',
+            'transaction_status' => 'settlement',
+            'payment_type' => 'qris',
+            'gross_amount' => '150000.00',
+        ]),
+        'https://api.sandbox.midtrans.com/v2/midtrans-transaction-failed/refund' => Http::response([
             'status_code' => '412',
             'status_message' => 'Refund rejected',
         ], 412),
@@ -185,7 +211,9 @@ it('keeps a midtrans order paid when the refund api fails', function () {
         ->from(route('eo.orders.index'))
         ->post(route('eo.orders.refund', $order))
         ->assertRedirect(route('eo.orders.index'))
-        ->assertSessionHasErrors('order');
+        ->assertSessionHasErrors([
+            'order' => 'Refund Midtrans gagal diproses: Refund rejected. Coba lagi atau proses manual di dashboard Midtrans.',
+        ]);
 
     expect($order->refresh()->status)->toBe(OrderStatus::Paid)
         ->and($registration->refresh()->status)->toBe(RegistrationStatus::Paid)
@@ -195,4 +223,76 @@ it('keeps a midtrans order paid when the refund api fails', function () {
         'action' => 'order.refunded',
         'subject_id' => $order->id,
     ]);
+});
+
+it('explains when the midtrans server key lacks api permissions', function () {
+    config([
+        'payments.midtrans.server_key' => 'test-midtrans-server-key',
+        'payments.midtrans.is_production' => false,
+    ]);
+
+    ['user' => $organizer, 'order' => $order, 'registration' => $registration, 'payment' => $payment] = makeEoRefundOrder();
+    $payment->update([
+        'gateway_ref' => $order->code,
+        'method' => 'midtrans',
+        'payload' => ['provider' => 'midtrans'],
+    ]);
+
+    Http::preventStrayRequests();
+    Http::fake([
+        'https://api.sandbox.midtrans.com/v2/'.$order->code.'/status' => Http::response([
+            'error' => 'Access denied',
+        ], 403),
+    ]);
+
+    $this->actingAs($organizer)
+        ->from(route('eo.orders.index'))
+        ->post(route('eo.orders.refund', $order))
+        ->assertRedirect(route('eo.orders.index'))
+        ->assertSessionHasErrors([
+            'order' => 'Akses API Midtrans ditolak (HTTP 403). Pastikan Server Key Midtrans memiliki izin Core API Read, Snap Checkout Write, dan Refund transaction Write.',
+        ]);
+
+    expect($order->refresh()->status)->toBe(OrderStatus::Paid)
+        ->and($registration->refresh()->status)->toBe(RegistrationStatus::Paid)
+        ->and($payment->refresh()->status)->toBe(PaymentStatus::Paid);
+});
+
+it('does not request a midtrans refund before the transaction is settled', function () {
+    config([
+        'payments.midtrans.server_key' => 'test-midtrans-server-key',
+        'payments.midtrans.is_production' => false,
+    ]);
+
+    ['user' => $organizer, 'order' => $order, 'registration' => $registration, 'payment' => $payment] = makeEoRefundOrder();
+    $payment->update([
+        'gateway_ref' => $order->code,
+        'method' => 'midtrans',
+        'payload' => ['provider' => 'midtrans'],
+    ]);
+
+    Http::preventStrayRequests();
+    Http::fake([
+        'https://api.sandbox.midtrans.com/v2/'.$order->code.'/status' => Http::response([
+            'status_code' => '200',
+            'order_id' => $order->code,
+            'transaction_id' => 'midtrans-transaction-pending',
+            'transaction_status' => 'pending',
+            'payment_type' => 'qris',
+            'gross_amount' => '150000.00',
+        ]),
+    ]);
+
+    $this->actingAs($organizer)
+        ->from(route('eo.orders.index'))
+        ->post(route('eo.orders.refund', $order))
+        ->assertRedirect(route('eo.orders.index'))
+        ->assertSessionHasErrors([
+            'order' => 'Pembayaran Midtrans belum settlement, refund belum dapat diproses.',
+        ]);
+
+    expect($order->refresh()->status)->toBe(OrderStatus::Paid)
+        ->and($payment->refresh()->status)->toBe(PaymentStatus::Paid);
+
+    Http::assertSentCount(1);
 });

@@ -194,6 +194,7 @@ class PaymentController extends Controller
                 'gateway_ref' => $orderCode,
                 'amount' => (int) round((float) $grossAmount),
                 'method' => $this->stringValue($payload['payment_type'] ?? null) ?: 'midtrans',
+                'transaction_id' => $this->stringValue($payload['transaction_id'] ?? null) ?: null,
                 'status' => $paymentStatus->value,
                 'paid_at' => $paidAt !== '' ? $paidAt : now()->toIso8601String(),
             ]);

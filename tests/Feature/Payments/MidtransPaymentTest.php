@@ -196,13 +196,16 @@ it('marks an order paid from valid midtrans pending and settlement notifications
     expect($payment?->status)->toBe(PaymentStatus::Pending)
         ->and($order->refresh()->status)->toBe(OrderStatus::Pending);
 
-    postMidtransWebhook(midtransWebhookPayload($order, [
+    $settlementPayload = midtransWebhookPayload($order, [
         'transaction_status' => 'settlement',
         'payment_type' => 'bank_transfer',
-    ]))->assertOk()->assertJsonPath('status', 'ok');
+    ]);
+
+    postMidtransWebhook($settlementPayload)->assertOk()->assertJsonPath('status', 'ok');
 
     expect($payment?->refresh()->status)->toBe(PaymentStatus::Paid)
         ->and($payment?->method)->toBe('bank_transfer')
+        ->and($payment?->payload['transaction_id'])->toBe($settlementPayload['transaction_id'])
         ->and($order->refresh()->status)->toBe(OrderStatus::Paid)
         ->and($registration->refresh()->status)->toBe(RegistrationStatus::Paid)
         ->and($registration->refresh()->bib)->toStartWith('MID-')

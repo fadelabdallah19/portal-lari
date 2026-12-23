@@ -33,6 +33,7 @@ class HandlePaymentWebhook
             'gateway_ref' => ['required', 'string', 'max:255'],
             'amount' => ['required', 'integer', 'min:0'],
             'method' => ['nullable', 'string', 'max:50'],
+            'transaction_id' => ['nullable', 'string', 'max:255'],
             'status' => ['nullable', 'string', 'in:pending,paid,failed,expired,refunded'],
             'paid_at' => ['nullable', 'date'],
         ])->validate();

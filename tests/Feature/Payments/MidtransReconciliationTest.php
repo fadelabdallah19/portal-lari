@@ -80,6 +80,7 @@ it('reconciles a pending midtrans payment from the status api', function () {
             'status_code' => '200',
             'status_message' => 'Success, transaction is found',
             'order_id' => $order->code,
+            'transaction_id' => 'midtrans-reconcile-123',
             'gross_amount' => '180000.00',
             'transaction_status' => 'settlement',
             'payment_type' => 'qris',
@@ -95,7 +96,8 @@ it('reconciles a pending midtrans payment from the status api', function () {
     expect($order->refresh()->status)->toBe(OrderStatus::Paid)
         ->and($registration->refresh()->status)->toBe(RegistrationStatus::Paid)
         ->and($registration->refresh()->bib)->toStartWith('REC-')
-        ->and($payment->refresh()->status)->toBe(PaymentStatus::Paid);
+        ->and($payment->refresh()->status)->toBe(PaymentStatus::Paid)
+        ->and($payment->payload['transaction_id'])->toBe('midtrans-reconcile-123');
 
     Mail::assertQueued(RegistrationPaid::class, 1);
 

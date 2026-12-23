@@ -79,6 +79,7 @@ class ReconcileMidtransPayment
                 'gateway_ref' => $payment->gateway_ref,
                 'amount' => $amount,
                 'method' => $this->stringValue($payload['payment_type'] ?? null) ?: ($payment->method ?? 'midtrans'),
+                'transaction_id' => $this->stringValue($payload['transaction_id'] ?? null) ?: null,
                 'status' => $status->value,
                 'paid_at' => is_string($paidAt) && $paidAt !== '' ? $paidAt : now()->toIso8601String(),
             ]);
