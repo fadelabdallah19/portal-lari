@@ -3,6 +3,7 @@ import {
     CalendarDays,
     LayoutGrid,
     Menu,
+    ReceiptText,
     ScanLine,
     Search,
     ShieldCheck,
@@ -39,6 +40,7 @@ import { useInitials } from '@/hooks/use-initials';
 import { dashboardUrlFor } from '@/lib/navigation';
 import { cn } from '@/lib/utils';
 import { dashboard as adminDashboard } from '@/routes/admin';
+import { index as adminOrdersIndex } from '@/routes/admin/orders';
 import { index as adminUsersIndex } from '@/routes/admin/users';
 import { index as eoEventsIndex } from '@/routes/eo/events';
 import { index as eventsIndex } from '@/routes/events';
@@ -112,6 +114,11 @@ export function AppHeader({ breadcrumbs = [] }: Props) {
             title: 'Admin',
             href: adminDashboard(),
             icon: ShieldCheck,
+        });
+        mainNavItems.push({
+            title: 'Pesanan',
+            href: adminOrdersIndex(),
+            icon: ReceiptText,
         });
         mainNavItems.push({
             title: 'Pengguna',

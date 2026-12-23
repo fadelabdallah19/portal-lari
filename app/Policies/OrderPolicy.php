@@ -14,6 +14,16 @@ class OrderPolicy
         return $user->role === UserRole::Organizer;
     }
 
+    public function viewAnyAdmin(User $user): bool
+    {
+        return $user->role === UserRole::Admin;
+    }
+
+    public function refundAny(User $user, Order $order): bool
+    {
+        return $user->role === UserRole::Admin;
+    }
+
     public function refund(User $user, Order $order): bool
     {
         if ($user->role !== UserRole::Organizer) {

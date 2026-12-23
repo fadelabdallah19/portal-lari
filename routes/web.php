@@ -4,17 +4,20 @@ use App\Http\Controllers\Admin\AuditLogController as AdminAuditLogController;
 use App\Http\Controllers\Admin\DashboardController as AdminDashboardController;
 use App\Http\Controllers\Admin\EventController as AdminEventController;
 use App\Http\Controllers\Admin\MasterDataController;
+use App\Http\Controllers\Admin\OrderController as AdminOrderController;
 use App\Http\Controllers\Admin\OrganizerController as AdminOrganizerController;
 use App\Http\Controllers\Admin\OrganizerDocumentController;
 use App\Http\Controllers\Admin\StaffRequestController as AdminStaffRequestController;
 use App\Http\Controllers\Admin\UserController as AdminUserController;
 use App\Http\Controllers\CheckoutController;
+use App\Http\Controllers\CronController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\Eo\DashboardController as EoDashboardController;
 use App\Http\Controllers\Eo\EventController as EoEventController;
 use App\Http\Controllers\Eo\EventDocumentController;
 use App\Http\Controllers\Eo\OrderController as EoOrderController;
 use App\Http\Controllers\EventController;
+use App\Http\Controllers\HealthController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\OrganizerApplicationController;
 use App\Http\Controllers\PaymentController;
@@ -24,6 +27,9 @@ use App\Http\Controllers\Teams\TeamInvitationController;
 use App\Http\Controllers\TicketController;
 use App\Http\Middleware\EnsureTeamMembership;
 use Illuminate\Support\Facades\Route;
+
+Route::get('/health', HealthController::class)->name('health');
+Route::get('/cron', CronController::class)->name('cron');
 
 Route::get('/', [EventController::class, 'index'])->name('home');
 
@@ -106,6 +112,8 @@ Route::middleware(['auth', 'verified', 'role:admin'])
     ->name('admin.')
     ->group(function () {
         Route::get('/', AdminDashboardController::class)->name('dashboard');
+        Route::get('orders', [AdminOrderController::class, 'index'])->name('orders.index');
+        Route::post('orders/{order}/refund', [AdminOrderController::class, 'refund'])->name('orders.refund');
         Route::get('organizers', [AdminOrganizerController::class, 'index'])->name('organizers.index');
         Route::patch('organizers/{organizer}', [AdminOrganizerController::class, 'update'])->name('organizers.update');
         Route::get('organizers/{organizer}/documents/{document}', [OrganizerDocumentController::class, 'show'])->whereNumber('document')->name('organizers.documents.show');

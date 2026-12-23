@@ -11,6 +11,8 @@ use App\Models\Organizer;
 use App\Models\Payment;
 use App\Models\Registration;
 use App\Models\User;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Inertia\Testing\AssertableInertia as Assert;
 
@@ -118,4 +120,79 @@ it('forbids admins from organizer order pages and refunds', function () {
         ->assertForbidden();
 
     expect($order->refresh()->status)->toBe(OrderStatus::Paid);
+});
+
+it('refunds a midtrans payment through the midtrans api before updating local state', function () {
+    config([
+        'payments.midtrans.server_key' => 'test-midtrans-server-key',
+        'payments.midtrans.is_production' => false,
+    ]);
+
+    ['user' => $organizer, 'order' => $order, 'registration' => $registration, 'payment' => $payment] = makeEoRefundOrder();
+    $payment->update([
+        'gateway_ref' => $order->code,
+        'method' => 'midtrans',
+        'payload' => ['provider' => 'midtrans'],
+    ]);
+
+    Http::preventStrayRequests();
+    Http::fake([
+        'https://api.sandbox.midtrans.com/v2/'.$order->code.'/refund' => Http::response([
+            'status_code' => '200',
+            'status_message' => 'Success, refund request is approved',
+            'order_id' => $order->code,
+            'transaction_status' => 'refund',
+            'refund_key' => 'refund-'.$order->code,
+        ]),
+    ]);
+
+    $this->actingAs($organizer)
+        ->post(route('eo.orders.refund', $order))
+        ->assertRedirect();
+
+    expect($order->refresh()->status)->toBe(OrderStatus::Cancelled)
+        ->and($registration->refresh()->status)->toBe(RegistrationStatus::Cancelled)
+        ->and($payment->refresh()->status)->toBe(PaymentStatus::Refunded);
+
+    Http::assertSent(fn (Request $request): bool => $request->url() === 'https://api.sandbox.midtrans.com/v2/'.$order->code.'/refund'
+        && $request->method() === 'POST'
+        && $request['refund_key'] === 'refund-'.$order->code
+        && $request->hasHeader('Authorization', 'Basic '.base64_encode('test-midtrans-server-key:')));
+});
+
+it('keeps a midtrans order paid when the refund api fails', function () {
+    config([
+        'payments.midtrans.server_key' => 'test-midtrans-server-key',
+        'payments.midtrans.is_production' => false,
+    ]);
+
+    ['user' => $organizer, 'order' => $order, 'registration' => $registration, 'payment' => $payment] = makeEoRefundOrder();
+    $payment->update([
+        'gateway_ref' => $order->code,
+        'method' => 'midtrans',
+        'payload' => ['provider' => 'midtrans'],
+    ]);
+
+    Http::preventStrayRequests();
+    Http::fake([
+        'https://api.sandbox.midtrans.com/v2/'.$order->code.'/refund' => Http::response([
+            'status_code' => '412',
+            'status_message' => 'Refund rejected',
+        ], 412),
+    ]);
+
+    $this->actingAs($organizer)
+        ->from(route('eo.orders.index'))
+        ->post(route('eo.orders.refund', $order))
+        ->assertRedirect(route('eo.orders.index'))
+        ->assertSessionHasErrors('order');
+
+    expect($order->refresh()->status)->toBe(OrderStatus::Paid)
+        ->and($registration->refresh()->status)->toBe(RegistrationStatus::Paid)
+        ->and($payment->refresh()->status)->toBe(PaymentStatus::Paid);
+
+    $this->assertDatabaseMissing('audit_logs', [
+        'action' => 'order.refunded',
+        'subject_id' => $order->id,
+    ]);
 });

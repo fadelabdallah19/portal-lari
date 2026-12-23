@@ -15,6 +15,8 @@ return [
 
     'name' => env('APP_NAME', 'Portal Lari'),
 
+    'cron_secret' => env('CRON_SECRET', ''),
+
     /*
     |--------------------------------------------------------------------------
     | Application Environment

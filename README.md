@@ -2,7 +2,7 @@
 
 Portal event lari berbasis **Laravel + Inertia.js + React** untuk mengelola direktori event, pendaftaran peserta, pembayaran sandbox, tiket/QR, race pack, serta hasil lomba.
 
-Aplikasi ini disiapkan untuk kebutuhan demo. Pembayaran masih menggunakan mode sandbox, email ditulis ke log, dan beberapa proses operasional dijalankan manual.
+Aplikasi ini disiapkan untuk kebutuhan demo. Pembayaran masih menggunakan mode sandbox, email default ditulis ke log, dan scheduler/queue dijalankan melalui endpoint cron yang dilindungi secret.
 
 ## Daftar Isi
 
@@ -34,7 +34,7 @@ Aplikasi ini disiapkan untuk kebutuhan demo. Pembayaran masih menggunakan mode s
 - Registrasi akun dan login.
 - Checkout event dengan kategori dan price tier aktif.
 - Hanya akun dengan role **runner** yang dapat melakukan checkout.
-- Simulasi pembayaran sandbox.
+- Simulasi pembayaran sandbox dan pembayaran QRIS / Virtual Account melalui Midtrans Sandbox.
 - E-ticket PDF dengan QR code, jadwal zona waktu venue, dan status pembayaran.
 - Tambahkan jadwal event ke kalender (`.ics`).
 - Surat kuasa pengambilan race pack.
@@ -50,10 +50,12 @@ Aplikasi ini disiapkan untuk kebutuhan demo. Pembayaran masih menggunakan mode s
 - Ekspor peserta ke CSV.
 - Kirim pengingat dan pengumuman.
 - Impor hasil lomba per kategori.
-- Refund manual dan unduh bukti serah terima race pack.
+- Refund order melalui Midtrans untuk pembayaran Midtrans, atau pembaruan lokal untuk pembayaran non-Midtrans, serta unduh bukti serah terima race pack.
 
 ### Admin Platform
 
+- Dashboard dengan ringkasan organizer, event, peserta lunas, dan pendapatan.
+- Kelola seluruh pesanan dan proses refund order.
 - Review pengajuan organizer dan dokumennya.
 - Review event, termasuk jadwal dan dokumen event.
 - Pembatalan event oleh admin.
@@ -61,8 +63,6 @@ Aplikasi ini disiapkan untuk kebutuhan demo. Pembayaran masih menggunakan mode s
 - Review permintaan staff RPC dari EO.
 - Kelola master data: kota, jarak, dan ukuran jersey.
 - Audit log aktivitas penting.
-
-Catatan: dashboard admin sengaja tidak menampilkan statistik peserta berbayar atau pendapatan. Data tersebut dikelola di sisi EO.
 
 ### Petugas RPC
 
@@ -266,22 +266,41 @@ PAYMENT_SANDBOX=false
 - Atur **Payment Notification URL** di dashboard Midtrans Sandbox ke `https://<domain-aplikasi>/payments/midtrans/webhook`.
 - Mulai 28 Oktober 2026, Midtrans memisahkan **Signature Secret Key** dari Server Key untuk verifikasi `signature_key` webhook. Ambil nilainya di **Settings → Access Keys → tab Payment → Signature Secret Key**. `MIDTRANS_SERVER_KEY` tetap dipakai untuk membuat transaksi Snap; `MIDTRANS_SIGNATURE_SECRET_KEY` dipakai untuk verifikasi webhook (fallback ke Server Key bila kosong).
 - Webhook Midtrans diverifikasi dengan signature SHA512 dan diproses melalui `HandlePaymentWebhook`, sehingga order, BIB, audit log, dan tiket tetap memakai alur yang sama.
+- Command `payments:reconcile` (berjalan otomatis lewat scheduler) menanyakan status transaksi pending ke API Midtrans sebagai cadangan jika webhook terlambat atau gagal diterima. Gunakan `php artisan payments:reconcile --order=KODE-ORDER` untuk memeriksa satu order.
+- Refund order yang memiliki pembayaran Midtrans diproses melalui API refund Midtrans terlebih dahulu; jika API gagal, status lokal tidak diubah dan pesan error ditampilkan.
 - Untuk pengujian lokal, gunakan tunnel publik (misalnya ngrok/cloudflared) untuk URL notifikasi. Jika `MIDTRANS_SERVER_KEY` kosong, tombol simulasi sandbox lama tetap tersedia sebagai fallback.
 
-### Queue dan email
+### Queue, email, dan scheduler
 
 ```dotenv
 QUEUE_CONNECTION=database
 MAIL_MAILER=log
+CRON_SECRET=
 ```
 
-Email tidak benar-benar dikirim; isinya ditulis ke log. Jika ingin mendemokan notifikasi yang masuk queue, jalankan worker:
+Default demo menulis email ke log. Untuk benar-benar mengirim email, isi konfigurasi SMTP (`MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS`) atau provider mail lain yang didukung Laravel.
+
+Di produksi Vercel, endpoint `GET /cron` dilindungi bearer token `CRON_SECRET`. Vercel Cron sesuai `vercel.json` memanggilnya setiap hari sebagai backstop (paket Hobby hanya mengizinkan cron harian). Selama ada trafik web di production, middleware `RunScheduledTasksAfterResponse` juga menjalankan tugas yang sudah jatuh tempo maksimal setiap 5 menit setelah response terkirim. Endpoint `/cron` dan jalur trafik tersebut menjalankan `schedule:run` lalu memproses antrean dengan `queue:work --stop-when-empty`. Untuk jadwal ketat setiap 5 menit di luar trafik, gunakan paket Vercel Pro atau cron eksternal yang memanggil `/cron` dengan bearer `CRON_SECRET`. Scheduler menjalankan:
+
+- `orders:expire` setiap 5 menit
+- `payments:reconcile` setiap 5 menit
+- `events:send-reminders` setiap hari
+- `privacy:purge-proofs` setiap hari
+
+Untuk lokal, jalankan scheduler dan queue worker secara manual:
 
 ```bash
+php artisan schedule:work
 php artisan queue:work
 ```
 
-Scheduler tidak dijalankan otomatis pada demo.
+Atau uji endpoint cron dengan header `Authorization: Bearer <CRON_SECRET>` ke `/cron`.
+
+### Kesehatan, header keamanan, dan proxy
+
+- `GET /health` mengembalikan status JSON `200` jika koneksi database sehat dan `503` jika tidak. Arahkan uptime monitor eksternal ke endpoint ini (atau `/up` untuk pengecekan hidup dasar).
+- Middleware `SecurityHeaders` menambahkan `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `Content-Security-Policy`, dan HSTS saat `APP_ENV=production`.
+- `TRUSTED_PROXIES` di `config/trustedproxy.php` mengatur proxy tepercaya. Default `*` sesuai edge proxy Vercel; isi daftar IP/CIDR dipisahkan koma jika aplikasi berada di balik proxy lain.
 
 ### Zona waktu
 
@@ -306,8 +325,8 @@ composer run dev
 npm run dev
 npm run build
 
-# Generate ulang helper route Wayfinder
-php artisan wayfinder:generate
+# Generate ulang helper route Wayfinder (termasuk varian form)
+php artisan wayfinder:generate --with-form
 
 # Menjalankan queue worker
 php artisan queue:work
@@ -375,8 +394,9 @@ Sebelum deploy:
 - set `FILESYSTEM_DISK=s3`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, `AWS_BUCKET`, `AWS_ENDPOINT`, dan `AWS_USE_PATH_STYLE_ENDPOINT` jika memakai object storage
 - set `PAYMENT_SANDBOX=true` untuk demo pembayaran sandbox
 - set `PAYMENT_WEBHOOK_SECRET` dengan nilai acak yang kuat jika webhook dipakai
+- set `QUEUE_CONNECTION=database` dan `CRON_SECRET` dengan nilai acak yang kuat agar scheduler serta queue berjalan melalui `/cron`
+- set `MAIL_MAILER` dan kredensial SMTP jika email perlu benar-benar terkirim
 - jalankan migrasi database
-- untuk demo ini queue worker dan scheduler belum dijalankan
 
 Push ke branch `main` memicu deployment otomatis melalui Git integration Vercel. Untuk deploy manual dari CLI:
 
@@ -388,11 +408,11 @@ vercel deploy --prod --yes --archive=tgz
 
 ## Batasan Demo
 
-- Payment gateway masih sandbox; refund dilakukan manual.
-- Email memakai `log` driver dan queue perlu worker manual.
-- Scheduler tidak dikonfigurasi untuk demo.
-- Pengelolaan order oleh admin tidak termasuk; order dikelola di sisi EO.
-- Dashboard admin tidak menampilkan statistik pendapatan atau peserta berbayar.
+- Payment gateway masih sandbox; dukungan Midtrans produksi memerlukan kredensial produksi dan validasi terpisah.
+- Email default memakai `log` driver sampai kredensial SMTP diisi.
+- Scheduler dan queue memakai endpoint `/cron` (Vercel Cron harian sebagai backstop) ditambah eksekusi otomatis setelah response production maksimal setiap 5 menit saat ada trafik; untuk jadwal 5 menit tanpa trafik diperlukan Vercel Pro atau cron eksternal. `CRON_SECRET` wajib diisi.
+- Backup database/storage dan alerting monitoring eksternal belum dikonfigurasi.
+- Passkey dinonaktifkan dan fitur tim bawaan starter kit masih dipertahankan untuk konteks URL tim.
 - Demo produksi memakai domain `portallari.vercel.app`; domain kustom belum dikonfigurasi.
 
 ## Lisensi

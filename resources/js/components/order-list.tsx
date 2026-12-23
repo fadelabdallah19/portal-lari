@@ -80,7 +80,7 @@ export function OrderList({
     function refund(order: OrderSummary) {
         if (
             !window.confirm(
-                `Tandai order ${order.code} sebagai refund manual? Status pembayaran dan pendaftaran akan dibatalkan.`,
+                `Proses refund order ${order.code}? Pembayaran akan direfund dan pendaftaran dibatalkan.`,
             )
         ) {
             return;
@@ -207,7 +207,7 @@ export function OrderList({
                                                 onClick={() => refund(order)}
                                             >
                                                 <RotateCcw />
-                                                Tandai refund manual
+                                                Refund order
                                             </Button>
                                         </div>
                                     )}

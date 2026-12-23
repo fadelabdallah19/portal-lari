@@ -420,6 +420,9 @@ export type AdminStats = {
     events: number;
     activeEvents: number;
     pendingEvents: number;
+    paidRegistrations: number;
+    pendingRegistrations: number;
+    revenue: number;
 };
 
 export type AdminOrganizer = {

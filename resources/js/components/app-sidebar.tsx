@@ -26,6 +26,7 @@ import { dashboardUrlFor } from '@/lib/navigation';
 import { dashboard as adminDashboard } from '@/routes/admin';
 import { index as adminEventsIndex } from '@/routes/admin/events';
 import { index as adminMasterDataIndex } from '@/routes/admin/master-data';
+import { index as adminOrdersIndex } from '@/routes/admin/orders';
 import { index as adminOrganizersIndex } from '@/routes/admin/organizers';
 import { index as adminStaffRequestsIndex } from '@/routes/admin/staff-requests';
 import { index as adminUsersIndex } from '@/routes/admin/users';
@@ -54,6 +55,11 @@ export function AppSidebar() {
                       title: 'Kelola Event',
                       href: adminEventsIndex(),
                       icon: CalendarDays,
+                  },
+                  {
+                      title: 'Pesanan',
+                      href: adminOrdersIndex(),
+                      icon: ReceiptText,
                   },
                   {
                       title: 'Penyelenggara',

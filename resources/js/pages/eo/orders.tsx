@@ -19,7 +19,7 @@ export default function EoOrders(props: Props) {
         <OrderList
             {...props}
             title="Pesanan"
-            description="Pantau pembayaran dan tandai refund manual untuk event yang kamu kelola."
+            description="Pantau pembayaran dan proses refund untuk event yang kamu kelola."
             indexUrl={ordersIndex.url()}
             refundUrl={(id) => refundOrder.url(id)}
         />

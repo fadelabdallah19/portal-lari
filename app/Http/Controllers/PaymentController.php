@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\Payments\CreateMidtransTransaction;
 use App\Actions\Payments\HandlePaymentWebhook;
+use App\Actions\Payments\ResolveMidtransPaymentStatus;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Models\Order;
@@ -142,8 +143,11 @@ class PaymentController extends Controller
         ]);
     }
 
-    public function midtransWebhook(Request $request, HandlePaymentWebhook $handlePaymentWebhook): JsonResponse
-    {
+    public function midtransWebhook(
+        Request $request,
+        HandlePaymentWebhook $handlePaymentWebhook,
+        ResolveMidtransPaymentStatus $resolveMidtransPaymentStatus,
+    ): JsonResponse {
         $serverKey = trim((string) config('payments.midtrans.server_key'));
         $signatureSecretKey = trim((string) config('payments.midtrans.signature_secret_key'));
         $signatureKey = $signatureSecretKey !== '' ? $signatureSecretKey : $serverKey;
@@ -172,7 +176,7 @@ class PaymentController extends Controller
             return response()->json(['message' => 'Invalid gross amount.'], 422);
         }
 
-        $paymentStatus = $this->midtransPaymentStatus($payload);
+        $paymentStatus = $resolveMidtransPaymentStatus->handle($payload);
 
         if ($paymentStatus === null) {
             return response()->json(['status' => 'ignored']);
@@ -210,27 +214,6 @@ class PaymentController extends Controller
     private function midtransConfigured(): bool
     {
         return trim((string) config('payments.midtrans.server_key')) !== '';
-    }
-
-    /**
-     * @param  array<string, mixed>  $payload
-     */
-    private function midtransPaymentStatus(array $payload): ?PaymentStatus
-    {
-        $transactionStatus = $this->stringValue($payload['transaction_status'] ?? null);
-        $fraudStatus = $this->stringValue($payload['fraud_status'] ?? null);
-
-        return match ($transactionStatus) {
-            'capture' => $fraudStatus === 'accept'
-                ? PaymentStatus::Paid
-                : ($fraudStatus === 'deny' ? PaymentStatus::Failed : PaymentStatus::Pending),
-            'settlement' => PaymentStatus::Paid,
-            'pending' => PaymentStatus::Pending,
-            'deny', 'cancel', 'failure' => PaymentStatus::Failed,
-            'expire' => PaymentStatus::Expired,
-            'refund', 'partial_refund' => PaymentStatus::Refunded,
-            default => null,
-        };
     }
 
     private function stringValue(mixed $value): string

@@ -1,5 +1,12 @@
 import { Head, Link } from '@inertiajs/react';
-import { CalendarDays, ClipboardCheck, Store, Ticket } from 'lucide-react';
+import {
+    CalendarDays,
+    ClipboardCheck,
+    Store,
+    Ticket,
+    Users,
+    Wallet,
+} from 'lucide-react';
 import { PageHeader } from '@/components/page-header';
 import { StatCard } from '@/components/stat-card';
 import { Badge } from '@/components/ui/badge';
@@ -11,10 +18,11 @@ import {
     CardHeader,
     CardTitle,
 } from '@/components/ui/card';
-import { formatEventDate } from '@/lib/events';
+import { formatEventDate, formatEventPrice } from '@/lib/events';
 import { index as organizersIndex } from '@/routes/admin/organizers';
 import { index as eventsIndex } from '@/routes/admin/events';
 import { index as masterDataIndex } from '@/routes/admin/master-data';
+import { index as ordersIndex } from '@/routes/admin/orders';
 import type { AdminStats } from '@/types';
 
 type Props = {
@@ -50,15 +58,20 @@ export default function AdminDashboard({
                     title="Admin portal"
                     description="Verifikasi penyelenggara dan event, pantau pendaftaran serta pendapatan."
                     actions={
-                        <Button asChild variant="outline">
-                            <Link href={masterDataIndex()}>
-                                Kelola master data
-                            </Link>
-                        </Button>
+                        <div className="flex flex-wrap gap-2">
+                            <Button asChild variant="outline">
+                                <Link href={ordersIndex()}>Pesanan</Link>
+                            </Button>
+                            <Button asChild variant="outline">
+                                <Link href={masterDataIndex()}>
+                                    Kelola master data
+                                </Link>
+                            </Button>
+                        </div>
                     }
                 />
 
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                     <StatCard
                         icon={<Store />}
                         label="Penyelenggara"
@@ -72,6 +85,20 @@ export default function AdminDashboard({
                         value={stats.activeEvents}
                         hint={`${stats.events} total · ${stats.pendingEvents} menunggu review`}
                         tone="teal"
+                    />
+                    <StatCard
+                        icon={<Users />}
+                        label="Peserta lunas"
+                        value={stats.paidRegistrations}
+                        hint={`${stats.pendingRegistrations} menunggu bayar`}
+                        tone="amber"
+                    />
+                    <StatCard
+                        icon={<Wallet />}
+                        label="Pendapatan"
+                        value={formatEventPrice(stats.revenue)}
+                        hint="Dari peserta lunas"
+                        tone="violet"
                     />
                 </div>
 

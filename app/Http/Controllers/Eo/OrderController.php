@@ -2,8 +2,7 @@
 
 namespace App\Http\Controllers\Eo;
 
-use App\Actions\Audit\LogAudit;
-use App\Actions\Orders\CancelOrder;
+use App\Actions\Orders\RefundOrder;
 use App\Enums\OrderStatus;
 use App\Enums\PaymentStatus;
 use App\Http\Controllers\Controller;
@@ -75,19 +74,15 @@ class OrderController extends Controller
         ]);
     }
 
-    public function refund(Order $order, CancelOrder $cancelOrder, LogAudit $logAudit): RedirectResponse
+    public function refund(Order $order, RefundOrder $refundOrder): RedirectResponse
     {
         Gate::authorize('refund', $order);
 
-        $cancelOrder->handle($order, refund: true);
-
-        $logAudit->handle(request()->user(), 'order.refunded', $order, [
-            'status' => OrderStatus::Cancelled->value,
-        ]);
+        $refundOrder->handle($order, request()->user());
 
         Inertia::flash('toast', [
             'type' => 'success',
-            'message' => 'Order ditandai sebagai refund manual.',
+            'message' => 'Refund order berhasil diproses.',
         ]);
 
         return back();

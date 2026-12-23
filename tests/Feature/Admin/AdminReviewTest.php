@@ -5,8 +5,10 @@ use App\Enums\OrganizerStatus;
 use App\Enums\UserRole;
 use App\Mail\ReviewStatusMail;
 use App\Models\AuditLog;
+use App\Models\Category;
 use App\Models\Event;
 use App\Models\Organizer;
+use App\Models\Registration;
 use App\Models\User;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
@@ -20,10 +22,17 @@ function makeAdmin(): User
     return $admin;
 }
 
-it('shows organizer and event stats plus pending reviews on the admin dashboard', function () {
+it('shows organizer, event, and payment stats plus pending reviews on the admin dashboard', function () {
     $admin = makeAdmin();
     Organizer::factory()->pending()->create();
-    Event::factory()->submitted()->create();
+    $event = Event::factory()->submitted()->create();
+    $category = Category::factory()->for($event)->create();
+
+    Registration::factory()
+        ->for($event)
+        ->for($category)
+        ->paid()
+        ->create(['price' => 150_000]);
 
     $this->actingAs($admin)
         ->get(route('admin.dashboard'))
@@ -32,9 +41,9 @@ it('shows organizer and event stats plus pending reviews on the admin dashboard'
             ->component('admin/dashboard')
             ->where('stats.pendingOrganizers', 1)
             ->where('stats.pendingEvents', 1)
+            ->where('stats.paidRegistrations', 1)
+            ->where('stats.revenue', 150_000)
             ->missing('stats.paidOrders')
-            ->missing('stats.revenue')
-            ->missing('stats.paidRegistrations')
             ->has('pendingOrganizers', 1)
             ->has('pendingEvents', 1));
 });
